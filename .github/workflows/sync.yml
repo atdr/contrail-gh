@@ -2,10 +2,22 @@ name: sync
 
 on:
   schedule:
-    # 15:37 UTC daily. Deliberately off the hour: scheduled runs on the hour
-    # queue behind everyone else's and get delayed. This is UTC and does not
-    # shift with BST/DST.
+    # 15:37 and 03:37 UTC. Both are UTC and neither shifts with BST/DST.
+    #
+    # The :37 only keeps runs off the busiest minute, the top of the hour, and
+    # it is not a promise of punctuality. GitHub documents scheduled runs as
+    # best effort, and on a private repo they have run hours late, several hours
+    # on a typical day, whatever the slot: an off-peak slot measured no better.
+    # A late run is normal, so do not chase a quieter time of day.
+    #
+    # The second entry, about twelve hours after the first, is a backstop. TIM
+    # will not price a flight once it has departed, so what matters is the gap
+    # between runs, and a first run late enough to cross midnight UTC would
+    # otherwise leave a whole day with none. A second run costs a minute or two
+    # and changes nothing that has not changed: the log is written only when its
+    # content differs. It does touch last_checked.txt, so each run commits.
     - cron: "37 15 * * *"
+    - cron: "37 3 * * *"
   # Puts a "Run workflow" button in the Actions tab, so you can test without
   # waiting for the schedule. The button only appears once this file is on your
   # repository's default branch.
