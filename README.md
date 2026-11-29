@@ -70,7 +70,7 @@ branch — that's what makes it appear.)
 That first run is your backfill: it reads your whole TripIt feed at once. Expect most of it to
 come back as `typical_route_average` rather than `exact` — see below.
 
-After that it runs itself, daily.
+After that it runs itself, twice a day.
 
 ### 4. Optional: add a Flighty export
 
@@ -327,11 +327,22 @@ mostly — keeps the route average permanently.
 
 ## Schedule
 
-`sync.yml` runs at **15:37 UTC** daily. That's UTC year-round; it does not shift with BST or any
-other DST.
+`sync.yml` runs twice a day, at **15:37 UTC** and **03:37 UTC**. That's UTC year-round; it does not
+shift with BST or any other DST.
 
-The odd time is deliberate: workflows scheduled on the hour queue behind everyone else's and get
-delayed. Change the `cron:` line if you'd rather it ran at another time.
+**Scheduled runs are often hours late, and that is normal.** GitHub treats a schedule as best
+effort, and on a private repo a run can start several hours after its slot. A commit that turns up
+late in the day, or the next morning, does not mean your setup is broken. Moving the time doesn't
+help either: an off-peak slot has been measured no faster. Look at the Actions tab before you
+suspect anything: a run that is queued or running is still on its way.
+
+The second run is a backstop. TIM won't price a flight after it departs, so the thing to avoid is a
+long gap between runs, and a run late enough to slip past midnight UTC can leave a whole day
+without one. A second run costs a minute or two, and changes nothing that hasn't changed, except
+that each run touches `last_checked.txt`, so you will see two small commits a day. The `:37` minute
+only keeps the runs off the top of the hour. Change the `cron:` lines if you'd rather they ran at
+other times, and keep the two about twelve hours apart. `sync.yml` also allows only one sync at a
+time, so a late run and the next one queue rather than overlap.
 
 ## Upgrading contrail
 
