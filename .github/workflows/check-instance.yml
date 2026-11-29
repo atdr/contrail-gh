@@ -49,26 +49,44 @@ jobs:
       # point. check-template.yml holds this step in place, since it never runs
       # in atdr/contrail-gh.
       #
-      # Delete this step if your own repo does not read a TripIt feed. The
-      # secret goes in through env and is only tested for emptiness, never
+      # It fails only when it matters: the secret is empty and the log holds at
+      # least one row whose source is tripit_ical. A repo that never read a
+      # TripIt feed has no such row, so it gets a notice and the run continues.
+      # The column is read by header name with Python's csv module, so a row
+      # with an embedded newline or a reordered column is still read correctly.
+      # The secret goes in through env and is only tested for emptiness, never
       # printed.
       - name: A Dependabot pull request must be able to read the TripIt feed
         if: github.actor == 'dependabot[bot]'
         env:
           TRIPIT_ICAL_URL: ${{ secrets.TRIPIT_ICAL_URL }}
         run: |
-          if [ -z "$TRIPIT_ICAL_URL" ]; then
+          if [ -n "$TRIPIT_ICAL_URL" ]; then
+            echo "TRIPIT_ICAL_URL is available to this Dependabot run"
+            exit 0
+          fi
+          if python - <<'PY'
+          import csv, sys
+
+          try:
+              with open("flight_emissions.csv", newline="") as f:
+                  found = any(row.get("source") == "tripit_ical" for row in csv.DictReader(f))
+          except FileNotFoundError:
+              found = False
+          sys.exit(0 if found else 1)
+          PY
+          then
             echo "::error::TRIPIT_ICAL_URL is not available to this Dependabot pull request."
-            echo "A run Dependabot triggers can read Dependabot secrets only, not the Actions"
-            echo "secret of the same name. Without it the dry run would skip your TripIt feed"
-            echo "and pass without the new release ever having parsed it."
+            echo "Your log holds flights from your TripIt feed, but a run Dependabot triggers"
+            echo "can read Dependabot secrets only, not the Actions secret of the same name."
+            echo "The dry run would skip the feed and pass without the new release ever"
+            echo "having parsed it."
             echo
             echo "Add TRIPIT_ICAL_URL again under Settings > Secrets and variables >"
-            echo "Dependabot, then re-run this job. If your repo does not read a TripIt feed,"
-            echo "delete this step from check-instance.yml."
+            echo "Dependabot, then re-run this job."
             exit 1
           fi
-          echo "TRIPIT_ICAL_URL is available to this Dependabot run"
+          echo "::notice::TRIPIT_ICAL_URL is not set and the log holds no TripIt flights, so the feed was not checked."
 
       # The point of the whole workflow: parse every source this repo is
       # configured with, reconcile against the log it already has, and report.

@@ -57,7 +57,8 @@ Free, no billing required. Restricting the key to just that API is recommended.
 Add `TRIPIT_ICAL_URL` a second time under **Settings → Secrets and variables → Dependabot**, with
 the same value. GitHub gives a run that Dependabot triggers its Dependabot secrets and none of your
 Actions secrets, so without this copy the check on a contrail upgrade cannot read your feed. See
-"Upgrading contrail" below. Skip it if you don't use a TripIt feed.
+"Upgrading contrail" below. If you have never used a TripIt feed, you can skip it: the check only
+needs the secret once your log holds flights that came from TripIt.
 
 ### 3. Run it once by hand
 
@@ -352,9 +353,11 @@ as any other change.
 
 That check can only read your TripIt feed if you added `TRIPIT_ICAL_URL` as a **Dependabot** secret
 too (Settings → Secrets and variables → Dependabot, setup step 2). Dependabot's runs can't see
-Actions secrets. When the Dependabot secret is missing, `check-instance.yml` fails with a message
-naming it rather than passing without having read your feed. The same run also lists the importers
-it read, so its log shows which sources were covered.
+Actions secrets. When the Dependabot secret is missing and `flight_emissions.csv` holds flights
+whose `source` is `tripit_ical`, `check-instance.yml` fails with a message naming the secret rather
+than passing without having read your feed. A log with no TripIt flights gets a notice instead and
+the run continues. The same run also lists the importers it read, so its log shows which sources
+were covered.
 
 ## Checking a change before you merge it
 

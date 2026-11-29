@@ -115,8 +115,9 @@ departed, and the calendar feed only carries recent trips.
   you mean.
   Dependabot's pull requests read Dependabot secrets only, so add
   `TRIPIT_ICAL_URL` there too (Settings → Secrets and variables → Dependabot).
-  A step in `check-instance.yml` fails a Dependabot run that cannot read it,
-  rather than letting the dry run pass without a TripIt source.
+  A step in `check-instance.yml` fails a Dependabot run that cannot read it
+  when the log holds a `tripit_ical` row, rather than letting the dry run pass
+  without a TripIt source. A log with no such row gets a notice and carries on.
 
 ## If you are in the template
 
