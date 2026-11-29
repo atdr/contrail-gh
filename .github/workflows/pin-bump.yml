@@ -235,7 +235,7 @@ jobs:
         # The same action sync.yml commits with: through the GraphQL API, so
         # the commit is signed. file_pattern names only what the step above
         # may touch.
-        uses: planetscale/ghcommit-action@v0.2.22
+        uses: planetscale/ghcommit-action@a6b150b81dca5dd027baa898604418eec9e11465 # v0.2.22
         with:
           commit_message: "chore(deps): apply the mechanical reactions to contrails ${{ steps.rewrite.outputs.pin }}"
           repo: ${{ github.repository }}

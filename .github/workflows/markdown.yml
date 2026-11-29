@@ -40,7 +40,7 @@ jobs:
       # toolchain to install, nothing fetched from a registry, and the
       # github-actions dependabot ecosystem in .github/dependabot.yml keeps the
       # pin current. That is why there is no setup-node step here.
-      - uses: DavidAnson/markdownlint-cli2-action@v25
+      - uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
 
       # 3.13 because .mdformat.toml sets `exclude`, which errors below it.
       - uses: actions/setup-python@v7
