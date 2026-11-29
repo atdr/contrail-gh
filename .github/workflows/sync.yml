@@ -45,6 +45,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Goes with the concurrency group above. A run that waited in the queue
+          # would otherwise check out the commit that triggered it, which is the
+          # branch as it was before the sync ahead of it committed. It would read
+          # the old log, price the same flights again, and commit against a stale
+          # tree. Naming the ref makes it fetch the branch tip once it starts.
+          ref: ${{ github.ref }}
 
       - uses: actions/setup-python@v7
         with:

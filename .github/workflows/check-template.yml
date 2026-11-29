@@ -348,7 +348,7 @@ jobs:
       # checkout, and the second commit lands on a branch the first has moved.
       # A cancelled sync commits nothing, and TIM will not price a departed
       # flight again, so the group must queue and never cancel.
-      - name: sync.yml must serialise runs and never cancel one
+      - name: sync.yml must serialise runs, never cancel one, and check out the branch tip
         run: |
           F=.github/workflows/sync.yml
           # The top level concurrency block: from its key to the next key at
@@ -369,6 +369,15 @@ jobs:
           if ! grep -qE '^[[:space:]]+cancel-in-progress:[[:space:]]*false[[:space:]]*$' <<<"$BLOCK"; then
             echo "$F's concurrency block must set 'cancel-in-progress: false'. A sync"
             echo "killed mid-run commits nothing and loses figures TIM will not price again."
+            STATUS=1
+          fi
+          # A queued run checks out the commit that triggered it unless told
+          # otherwise, so it would read the log as it was before the run ahead
+          # of it committed. The braces are escaped so GitHub does not expand
+          # the expression inside this script before grep sees it.
+          if ! grep -qE '^[[:space:]]+ref:[[:space:]]*\$\{\{[[:space:]]*github\.ref[[:space:]]*\}\}[[:space:]]*$' "$F"; then
+            echo "$F's checkout no longer sets 'ref: <github.ref expression>'. Without it a"
+            echo "queued sync reads the log as it was before the running one committed."
             STATUS=1
           fi
           if [ "$STATUS" -ne 0 ]; then
