@@ -41,6 +41,53 @@ jobs:
       - name: Install the contrail version requirements.txt pins
         run: pip install -r requirements.txt
 
+      # A run Dependabot triggers reads Dependabot secrets only; the Actions
+      # secret of the same name is not available to it. Without this step the
+      # dry run below would see no TRIPIT_ICAL_URL, configure no TripIt source,
+      # and pass having never parsed the feed: the one pull request this check
+      # exists for would go green on less than it looks like. Failing is the
+      # point. check-template.yml holds this step in place, since it never runs
+      # in atdr/contrail-gh.
+      #
+      # It fails only when it matters: the secret is empty and the log holds at
+      # least one row whose source is tripit_ical. A repo that never read a
+      # TripIt feed has no such row, so it gets a notice and the run continues.
+      # The column is read by header name with Python's csv module, so a row
+      # with an embedded newline or a reordered column is still read correctly.
+      # The secret goes in through env and is only tested for emptiness, never
+      # printed.
+      - name: A Dependabot pull request must be able to read the TripIt feed
+        if: github.actor == 'dependabot[bot]'
+        env:
+          TRIPIT_ICAL_URL: ${{ secrets.TRIPIT_ICAL_URL }}
+        run: |
+          if [ -n "$TRIPIT_ICAL_URL" ]; then
+            echo "TRIPIT_ICAL_URL is available to this Dependabot run"
+            exit 0
+          fi
+          if python - <<'PY'
+          import csv, sys
+
+          try:
+              with open("flight_emissions.csv", newline="") as f:
+                  found = any(row.get("source") == "tripit_ical" for row in csv.DictReader(f))
+          except FileNotFoundError:
+              found = False
+          sys.exit(0 if found else 1)
+          PY
+          then
+            echo "::error::TRIPIT_ICAL_URL is not available to this Dependabot pull request."
+            echo "Your log holds flights from your TripIt feed, but a run Dependabot triggers"
+            echo "can read Dependabot secrets only, not the Actions secret of the same name."
+            echo "The dry run would skip the feed and pass without the new release ever"
+            echo "having parsed it."
+            echo
+            echo "Add TRIPIT_ICAL_URL again under Settings > Secrets and variables >"
+            echo "Dependabot, then re-run this job."
+            exit 1
+          fi
+          echo "::notice::TRIPIT_ICAL_URL is not set and the log holds no TripIt flights, so the feed was not checked."
+
       # The point of the whole workflow: parse every source this repo is
       # configured with, reconcile against the log it already has, and report.
       # A broken feed URL, an export contrail cannot read, a pin bumped across a
@@ -63,6 +110,17 @@ jobs:
           # It does mean nothing in this job proves the key still works. The
           # scheduled sync is what proves that.
         run: contrail sync --csv-path flight_emissions.csv --dry-run
+
+      # Lists the importers the dry run above read, so a log shows at a glance
+      # which sources were covered. An absent tripit_ical here, on a repo that
+      # has a feed, is the symptom the Dependabot step above exists to prevent.
+      # The same variables as the dry run, or this would list a different set.
+      - name: List the importers this run read
+        env:
+          TRIPIT_ICAL_URL: ${{ secrets.TRIPIT_ICAL_URL }}
+          FLIGHTY_CSV_PATH: flighty/
+          OPENFLIGHTS_CSV_PATH: openflights/
+        run: contrail importers
 
       # sync.yml builds the Passport after every sync, so a pin bump that
       # breaks it should fail here rather than in the next scheduled run.

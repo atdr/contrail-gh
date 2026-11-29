@@ -113,6 +113,69 @@ jobs:
           fi
           echo "check-instance.yml is gated and reads what sync.yml reads"
 
+      # A pull request Dependabot opens reads Dependabot secrets only, so in an
+      # instance the dry run sees no TRIPIT_ICAL_URL, configures no TripIt
+      # source and passes. check-instance.yml carries a step that fails loudly
+      # in that case when the log holds TripIt flights, and one that lists the
+      # importers it read. It cannot be tried here, so hold it in place: it
+      # must be conditioned on Dependabot, read the secret through env, test it
+      # for emptiness, look for tripit_ical rows, fail, and sit before the dry
+      # run. Each check reads only that step's own lines: a binding elsewhere
+      # in the file (the dry run has one) must not satisfy it.
+      #
+      # The patterns escape their braces. GitHub expands an expression in a
+      # run: script before bash starts, even inside single quotes, so a literal
+      # secrets expression here would be replaced by the template's empty value
+      # and the grep would look for the wrong text.
+      - name: check-instance.yml must fail a Dependabot run that cannot read a feed it needs
+        run: |
+          F=.github/workflows/check-instance.yml
+          STATUS=0
+
+          GUARD=$(grep -nF "if: github.actor == 'dependabot[bot]'" "$F" | head -1 | cut -d: -f1)
+          DRY=$(grep -nF 'run: contrail sync --csv-path flight_emissions.csv --dry-run' "$F" \
+                | head -1 | cut -d: -f1)
+          if [ -z "$GUARD" ]; then
+            echo "$F no longer has a step conditioned on:"
+            echo "  if: github.actor == 'dependabot[bot]'"
+            STATUS=1
+          elif [ -z "$DRY" ] || [ "$GUARD" -gt "$DRY" ]; then
+            echo "$F must test the Dependabot secret before the dry run, not after it."
+            STATUS=1
+          else
+            # The step runs from its condition to the line before the next step
+            # (a list item at six spaces of indent) or the dry run, whichever
+            # comes first.
+            BLOCK=$(sed -n "$((GUARD + 1)),\$p" "$F" | sed -n '/^      - /q;p')
+            if ! grep -qE 'TRIPIT_ICAL_URL:[[:space:]]*\$\{\{[[:space:]]*secrets\.TRIPIT_ICAL_URL[[:space:]]*\}\}' <<<"$BLOCK"; then
+              echo "The Dependabot step in $F no longer binds TRIPIT_ICAL_URL to the secret."
+              STATUS=1
+            fi
+            if ! grep -qE '\[ -n "\$TRIPIT_ICAL_URL" \]' <<<"$BLOCK"; then
+              echo "The Dependabot step in $F no longer tests the secret for emptiness."
+              STATUS=1
+            fi
+            if ! grep -qF 'csv.DictReader' <<<"$BLOCK" || ! grep -qF 'tripit_ical' <<<"$BLOCK"; then
+              echo "The Dependabot step in $F no longer looks for tripit_ical rows in the log."
+              STATUS=1
+            fi
+            if ! grep -qE '^[[:space:]]+exit 1$' <<<"$BLOCK"; then
+              echo "The Dependabot step in $F no longer fails. A warning would let the"
+              echo "check go green on a feed it never read."
+              STATUS=1
+            fi
+          fi
+
+          if ! grep -qE '^[[:space:]]+run: contrail importers$' "$F"; then
+            echo "$F no longer lists the importers the dry run read (contrail importers)."
+            STATUS=1
+          fi
+
+          if [ "$STATUS" -ne 0 ]; then
+            exit 1
+          fi
+          echo "check-instance.yml fails a Dependabot run that cannot read a feed it needs"
+
       # publish-passport.yml is skipped in atdr/contrail-gh on every run, so
       # nothing here ever exercises it. Its guard has two halves and both are
       # load-bearing: drop the repository half and atdr/contrail-gh tries to
