@@ -52,6 +52,13 @@ API key.
 
 Free, no billing required. Restricting the key to just that API is recommended.
 
+#### `TRIPIT_ICAL_URL` again, as a Dependabot secret
+
+Add `TRIPIT_ICAL_URL` a second time under **Settings → Secrets and variables → Dependabot**, with
+the same value. GitHub gives a run that Dependabot triggers its Dependabot secrets and none of your
+Actions secrets, so without this copy the check on a contrail upgrade cannot read your feed. See
+"Upgrading contrail" below. Skip it if you don't use a TripIt feed.
+
 ### 3. Run it once by hand
 
 Go to the **Actions** tab → **sync** → **Run workflow**.
@@ -342,6 +349,12 @@ Dependabot (`.github/dependabot.yml`) watches this file and opens a pull request
 version is out. Merging it is still your deliberate step — and because it's an ordinary pull
 request, `check-instance.yml` dry-runs it against your own feed and your own log first, the same
 as any other change.
+
+That check can only read your TripIt feed if you added `TRIPIT_ICAL_URL` as a **Dependabot** secret
+too (Settings → Secrets and variables → Dependabot, setup step 2). Dependabot's runs can't see
+Actions secrets. When the Dependabot secret is missing, `check-instance.yml` fails with a message
+naming it rather than passing without having read your feed. The same run also lists the importers
+it read, so its log shows which sources were covered.
 
 ## Checking a change before you merge it
 
