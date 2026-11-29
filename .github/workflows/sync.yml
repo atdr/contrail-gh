@@ -16,6 +16,17 @@ permissions:
   # and without this the commit-back step fails with a 403.
   contents: write
 
+# One sync at a time, and never cancel one that is running. Two syncs read the
+# same log, both price, both append to the raw log in their own checkout, and
+# the second commit is made against a branch the first has already moved. A
+# queued run waits its turn instead. cancel-in-progress must stay false: a sync
+# killed mid-run commits nothing, so every emissions figure it had already
+# fetched is lost, and TIM will not price a flight once it has departed.
+# check-template.yml holds both settings in place.
+concurrency:
+  group: sync
+  cancel-in-progress: false
+
 jobs:
   sync:
     name: sync flight emissions
@@ -34,6 +45,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Goes with the concurrency group above. A run that waited in the queue
+          # would otherwise check out the commit that triggered it, which is the
+          # branch as it was before the sync ahead of it committed. It would read
+          # the old log, price the same flights again, and commit against a stale
+          # tree. Naming the ref makes it fetch the branch tip once it starts.
+          ref: ${{ github.ref }}
 
       - uses: actions/setup-python@v7
         with:
@@ -118,7 +136,7 @@ jobs:
         # `git status -- <file_pattern>`, which ignores a path that isn't there.
         # It also stages deletions, which a site makes when a newer contrail
         # stops shipping an asset.
-        uses: planetscale/ghcommit-action@v0.2.22
+        uses: planetscale/ghcommit-action@a6b150b81dca5dd027baa898604418eec9e11465 # v0.2.22
         with:
           commit_message: "Sync flight emissions"
           repo: ${{ github.repository }}

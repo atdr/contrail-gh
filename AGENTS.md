@@ -260,6 +260,16 @@ names. Today: `flight_emissions.csv`, `flight_emissions.raw.jsonl`,
 `last_checked.txt`, `passport.html`, and `passport/` for the site format. A new
 output that isn't listed is silently lost on every run.
 
+**Third party actions are pinned to a commit.** Every `uses:` outside
+`actions/*` and `atdr/github-boilerplate` is a full 40 character SHA with the
+version it was resolved from in a trailing `# vX.Y.Z` comment, because a tag can
+be moved and `sync.yml` runs with a write token on a repo holding an itinerary.
+Dependabot's `github-actions` ecosystem keeps the SHA and the comment in step.
+`sync.yml` also holds a `concurrency` group with `cancel-in-progress: false`: two
+syncs at once would both write the log, and a cancelled one loses figures TIM
+will not price again. In `atdr/contrail-gh`, `check-template.yml` fails the
+build if either is lost.
+
 **`last_checked.txt` is load-bearing.** GitHub disables scheduled workflows after
 60 days of no repository activity, and a quiet stretch of travel reaches that
 easily with no new flights to commit. It is not redundant.
