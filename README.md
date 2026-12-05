@@ -350,7 +350,7 @@ time, so a late run and the next one queue rather than overlap.
 `check-template.yml` all install from it:
 
 ```text
-contrails==0.9.0
+contrails==0.9.1
 ```
 
 It's pinned to an exact version rather than tracking `main` so a change upstream can never
