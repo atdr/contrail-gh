@@ -8,7 +8,7 @@ name: auto-merge
 # Like checks.yml and pull-request.yml, every job is guarded by repository
 # name, and check-template.yml fails if one loses it.
 on:
-  pull_request_target:
+  pull_request:
 
 permissions: {}
 
