@@ -175,6 +175,16 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
 
+      # The file list is a script, and this job runs nothing from the branch it
+      # edits, so the script comes from the base branch, which a pull request
+      # cannot change. Only scripts/ is fetched, into base/, beside the tree.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          sparse-checkout: scripts
+          persist-credentials: false
+
       - name: Rewrite the quoted pins and the header
         id: rewrite
         env:
@@ -190,14 +200,14 @@ jobs:
           echo "pin=$PIN" >> "$GITHUB_OUTPUT"
           echo "requirements.txt pins $PIN"
 
-          # The same files check-template.yml reads, plus the issue templates,
-          # whose version placeholder drifts the same way. -z and the symlink
-          # skip for the same reasons as there: CLAUDE.md points at AGENTS.md.
+          # The same files check-template.yml reads, from the same script. The
+          # symlink skip is for the same reason as there: CLAUDE.md points at
+          # AGENTS.md.
           # X.Y.Z placeholders have no digits and are left alone.
           while IFS= read -r -d '' f; do
             [ -L "$f" ] && continue
             sed -i -E "s/contrails==[0-9]+(\.[0-9]+)*/contrails==${PIN}/g" "$f"
-          done < <(git ls-files -z '*.md' '.github/ISSUE_TEMPLATE/*.yml')
+          done < <(bash base/scripts/pin-quoting-files.sh)
 
           # The first job ran the release being proposed, so its output is
           # checked before it is written: column names only, one line. In

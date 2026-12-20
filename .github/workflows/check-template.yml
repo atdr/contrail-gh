@@ -30,7 +30,8 @@ jobs:
           python-version: "3.12"
 
       # Runs before the install so it fails fast and needs no network. The docs
-      # quote requirements.txt's pin back to the reader, and a stale quote
+      # quote requirements.txt's pin back to the reader, in the Markdown and in
+      # the issue templates' placeholder, and a stale quote
       # sends people to a release this template doesn't install — which is
       # exactly how the README ended up two releases behind once already.
       - name: The docs must quote the pin requirements.txt actually uses
@@ -42,7 +43,9 @@ jobs:
           echo "requirements.txt pins $PIN"
 
           STATUS=0
-          # -z because a path with a space would otherwise word-split into two
+          # The list is scripts/pin-quoting-files.sh, the one pin-bump.yml
+          # rewrites from, so the two cannot disagree about which files quote
+          # the pin. -z because a path with a space would otherwise word-split into two
           # names that don't exist, and the file would be skipped silently —
           # a guard that passes by failing to look is worse than none.
           while IFS= read -r -d '' f; do
@@ -61,7 +64,7 @@ jobs:
                 STATUS=1
               fi
             done < <(grep -oE 'contrails==[0-9][0-9.]*' "$f" | cut -d= -f3 || true)
-          done < <(git ls-files -z '*.md')
+          done < <(scripts/pin-quoting-files.sh)
 
           if [ "$STATUS" -ne 0 ]; then
             echo
