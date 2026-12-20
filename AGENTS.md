@@ -270,9 +270,17 @@ syncs at once would both write the log, and a cancelled one loses figures TIM
 will not price again. In `atdr/contrail-gh`, `check-template.yml` fails the
 build if either is lost.
 
-**`last_checked.txt` is load-bearing.** GitHub disables scheduled workflows after
-60 days of no repository activity, and a quiet stretch of travel reaches that
-easily with no new flights to commit. It is not redundant.
+**`last_checked.txt` is load-bearing.** GitHub documents that it disables a
+public repository's scheduled workflows after 60 days of no repository activity.
+It says nothing either way about private ones, which is what a repo created from
+`atdr/contrail-gh` must be, so the marker stays as a cheap guard: a quiet stretch
+of travel reaches 60 days easily with no new flights to commit. `sync.yml`
+rewrites it only once the date it holds is more than 30 days old, so a sync with
+nothing new commits nothing. The step still runs when the sync fails, and a
+second commit step then commits the marker alone, so a sync that fails every day
+keeps its schedule. Don't remove it, and don't go back to writing it on every
+run. In `atdr/contrail-gh`, `check-template.yml` fails the build if either step
+is lost.
 
 **`permissions: contents: write` is required.** `GITHUB_TOKEN` has been read-only
 by default since February 2023; without it the commit-back step 403s.
