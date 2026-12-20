@@ -45,9 +45,18 @@ jobs:
           STATUS=0
           # The list is scripts/pin-quoting-files.sh, the one pin-bump.yml
           # rewrites from, so the two cannot disagree about which files quote
-          # the pin. -z because a path with a space would otherwise word-split into two
+          # the pin. It goes to a file first because bash ignores a failure
+          # inside a process substitution: a missing or failing helper would
+          # leave the loop nothing to read, and the check would pass. -z
+          # because a path with a space would otherwise word-split into two
           # names that don't exist, and the file would be skipped silently —
           # a guard that passes by failing to look is worse than none.
+          LIST=$(mktemp)
+          scripts/pin-quoting-files.sh > "$LIST"
+          if [ ! -s "$LIST" ]; then
+            echo "scripts/pin-quoting-files.sh listed no files. Has it changed?" >&2
+            exit 1
+          fi
           while IFS= read -r -d '' f; do
             # Never a symlink: CLAUDE.md points at AGENTS.md, and following it
             # would report the same line twice.
@@ -64,7 +73,7 @@ jobs:
                 STATUS=1
               fi
             done < <(grep -oE 'contrails==[0-9][0-9.]*' "$f" | cut -d= -f3 || true)
-          done < <(scripts/pin-quoting-files.sh)
+          done < "$LIST"
 
           if [ "$STATUS" -ne 0 ]; then
             echo

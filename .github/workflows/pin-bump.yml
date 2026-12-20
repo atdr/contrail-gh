@@ -203,11 +203,19 @@ jobs:
           # The same files check-template.yml reads, from the same script. The
           # symlink skip is for the same reason as there: CLAUDE.md points at
           # AGENTS.md.
-          # X.Y.Z placeholders have no digits and are left alone.
+          # X.Y.Z placeholders have no digits and are left alone. The list goes
+          # to a file first, as there, so a failing helper fails this step
+          # rather than leaving the loop nothing to rewrite.
+          LIST=$(mktemp)
+          bash base/scripts/pin-quoting-files.sh > "$LIST"
+          if [ ! -s "$LIST" ]; then
+            echo "scripts/pin-quoting-files.sh listed no files. Has it changed?" >&2
+            exit 1
+          fi
           while IFS= read -r -d '' f; do
             [ -L "$f" ] && continue
             sed -i -E "s/contrails==[0-9]+(\.[0-9]+)*/contrails==${PIN}/g" "$f"
-          done < <(bash base/scripts/pin-quoting-files.sh)
+          done < "$LIST"
 
           # The first job ran the release being proposed, so its output is
           # checked before it is written: column names only, one line. In
