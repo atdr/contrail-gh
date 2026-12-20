@@ -461,8 +461,14 @@ jobs:
             echo "after a failed sync."
             STATUS=1
           fi
-          if ! grep -qE '^[[:space:]]+file_pattern:[[:space:]]*"last_checked\.txt"[[:space:]]*$' "$F"; then
-            echo "$F no longer commits last_checked.txt alone after a failure."
+          # Scoped to the one step: without failure() in its condition, GitHub's
+          # implicit success() skips it on exactly the runs it exists for.
+          COMMIT=$(sed -n '/- name: Commit the keepalive marker alone after a failure/,/^[[:space:]]*- name:/p' "$F")
+          if ! grep -qE '^[[:space:]]+if:.*failure\(\)' <<<"$COMMIT" \
+            || ! grep -qE '^[[:space:]]+file_pattern:[[:space:]]*"last_checked\.txt"[[:space:]]*$' <<<"$COMMIT"; then
+            echo "$F no longer commits last_checked.txt alone after a failure: its step"
+            echo "'Commit the keepalive marker alone after a failure' is gone, or lost"
+            echo "failure() from its if:, or commits more than the marker."
             STATUS=1
           fi
           if [ "$STATUS" -ne 0 ]; then
