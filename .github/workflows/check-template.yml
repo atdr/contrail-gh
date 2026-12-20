@@ -448,6 +448,28 @@ jobs:
           fi
           echo "sync.yml serialises runs and never cancels one"
 
+      # The keepalive marker is what a sync that fails every day still commits.
+      # Gated on !cancelled() it runs after a failure; without the commit that
+      # follows a failure, it would be written and thrown away.
+      - name: sync.yml must keep its keepalive marker, even when the sync fails
+        run: |
+          F=.github/workflows/sync.yml
+          STEP=$(sed -n '/- name: Keepalive marker/,/^[[:space:]]*- name:/p' "$F")
+          STATUS=0
+          if ! grep -q '!cancelled()' <<<"$STEP" || ! grep -q 'last_checked.txt' <<<"$STEP"; then
+            echo "$F lost its 'Keepalive marker' step, or the !cancelled() that runs it"
+            echo "after a failed sync."
+            STATUS=1
+          fi
+          if ! grep -qE '^[[:space:]]+file_pattern:[[:space:]]*"last_checked\.txt"[[:space:]]*$' "$F"; then
+            echo "$F no longer commits last_checked.txt alone after a failure."
+            STATUS=1
+          fi
+          if [ "$STATUS" -ne 0 ]; then
+            exit 1
+          fi
+          echo "sync.yml writes and commits its keepalive marker, even after a failure"
+
       - name: Install the contrail version this template pins
         run: pip install -r requirements.txt
 
