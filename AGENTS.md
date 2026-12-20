@@ -249,10 +249,11 @@ their own pin after pulling template updates.
 `check-instance.yml` and `check-template.yml` all install from it rather than
 repeating it. The docs quote it back to the reader too, and so do the issue
 templates in `.github/ISSUE_TEMPLATE/`, so bumping it means updating any doc or
-template that spells the version out — in the template `check-template.yml`
-fails the build if one disagrees, since a stale quote sends people to a release
-this template doesn't install. `scripts/pin-quoting-files.sh` is the one list of
-files that check reads, and `pin-bump.yml` rewrites from the same list. Write
+template that spells the version out — in `atdr/contrail-gh`
+`check-template.yml` fails the build if one disagrees, since a stale quote sends
+people to a release this template doesn't install. `scripts/pin-quoting-files.sh`
+is the one list of files that check reads, and in `atdr/contrail-gh` alone
+`pin-bump.yml` rewrites from the same list. Write
 `contrails==X.Y.Z` where you mean the pin in general; only a real version is
 checked.
 
