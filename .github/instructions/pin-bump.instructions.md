@@ -69,8 +69,8 @@ result. Do not propose scaffolding of your own.
 3. Once it is merged, point the author at "Staying up to date" in the README: pull
    the template's workflows, `contrail-surface.json` and the other
    template-owned files, then re-apply the repo's own pin if the copy overwrote
-   it. `README.md`, `AGENTS.md`, `.claude/` and `.github/instructions/` are taken by
-   hand.
+   it. `README.md`, `AGENTS.md`, `.claude/` and `.github/instructions/` are
+   taken by hand.
 4. Never suggest deleting or editing `flight_emissions.csv`, the raw log or
    anything in `flighty/` or `openflights/` to make a check pass.
 5. The same rules apply as above: squash merge, and no `@dependabot rebase` or
