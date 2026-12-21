@@ -201,8 +201,9 @@ jobs:
       # The step that tries the key is never run in atdr/contrail-gh either. A
       # grep cannot tell which exit statuses fail the job, so run the step's own
       # script against a stand-in for contrail: 0 passes, 4 (contrail's to fix)
-      # only warns, and anything else fails. The key must also stay out of the
-      # dry run, which never prices.
+      # only warns, and anything else fails. A contrail too old to have the
+      # command (its --help fails) is skipped, not failed. The key must also stay
+      # out of the dry run, which never prices.
       - name: check-instance.yml must try the TIM key, and only warn on exit 4
         run: |
           F=.github/workflows/check-instance.yml
@@ -223,15 +224,16 @@ jobs:
           # The script is everything indented under `run: |`.
           SCRIPT=$(sed -n '/^        run: |$/,$p' <<<"$STEP" | sed '1d' | sed -n 's/^          //p')
           mkdir -p "$RUNNER_TEMP/stub"
-          printf '#!/bin/sh\necho "$*" >> "$CALLS"\nexit "$STUB_EXIT"\n' > "$RUNNER_TEMP/stub/contrail"
+          printf '%s\n' '#!/bin/sh' '[ "$2" = --help ] && exit "$HELP_EXIT"' \
+            'echo "$*" >> "$CALLS"' 'exit "$STUB_EXIT"' > "$RUNNER_TEMP/stub/contrail"
           chmod +x "$RUNNER_TEMP/stub/contrail"
 
-          # expect ACTOR KEY STUB_EXIT WANTED_EXIT WANTED_CALL
+          # expect ACTOR KEY STUB_EXIT WANTED_EXIT WANTED_CALL [HELP_EXIT]
           expect() {
             : > "$RUNNER_TEMP/calls"
             got=0
             PATH="$RUNNER_TEMP/stub:$PATH" CALLS="$RUNNER_TEMP/calls" \
-              GITHUB_ACTOR="$1" TIM_API_KEY="$2" STUB_EXIT="$3" \
+              GITHUB_ACTOR="$1" TIM_API_KEY="$2" STUB_EXIT="$3" HELP_EXIT="${6:-0}" \
               bash -e -c "$SCRIPT" > /dev/null || got=$?
             if [ "$got" -ne "$4" ] || [ "$(cat "$RUNNER_TEMP/calls")" != "$5" ]; then
               echo "The TIM key step in $F: actor '$1', key '$2', contrail exiting $3."
@@ -247,6 +249,7 @@ jobs:
           expect octocat "" 1 1 check
           expect "dependabot[bot]" key 1 1 check
           expect "dependabot[bot]" "" 1 0 ""
+          expect octocat key 2 0 "" 2
 
           if [ "$STATUS" -ne 0 ]; then
             exit 1

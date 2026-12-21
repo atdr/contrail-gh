@@ -72,7 +72,9 @@ jobs:
 
           column, *values = sys.argv[1:]
           try:
-              with open("flight_emissions.csv", newline="") as f:
+              # utf-8-sig, as contrail reads it: a spreadsheet can save a byte
+              # order mark, which would otherwise become part of the first name.
+              with open("flight_emissions.csv", newline="", encoding="utf-8-sig") as f:
                   found = any(row.get(column) in values for row in csv.DictReader(f))
           except FileNotFoundError:
               found = False
@@ -249,12 +251,20 @@ jobs:
       #
       # A Dependabot run gets here with no key only when the guard above found
       # no priced flight in the log, so there is nothing to check yet.
+      #
+      # A contrail older than 0.11.0 has no `check` command, and still syncs
+      # perfectly well. A repo that took this file but kept an older pin gets a
+      # warning rather than a failure on every pull request.
       - name: Check that the TIM key works
         env:
           TIM_API_KEY: ${{ secrets.TIM_API_KEY }}
         run: |
           if [ -z "$TIM_API_KEY" ] && [ "$GITHUB_ACTOR" = "dependabot[bot]" ]; then
             echo "No TIM_API_KEY for this Dependabot run and no priced flights in the log, so there is nothing to check."
+            exit 0
+          fi
+          if ! contrail check --help > /dev/null 2>&1; then
+            echo "::warning::The contrail version requirements.txt pins has no check command, so the TIM key was not checked. It needs 0.11.0 or later."
             exit 0
           fi
           status=0

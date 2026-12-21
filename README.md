@@ -412,7 +412,9 @@ Two things the dry run deliberately does not do:
 So the job ends by running `contrail check`, which asks TIM to price two made up flights with your
 key. It sends TIM nothing from your log and writes nothing. A rejected or missing key, or no answer
 from TIM, fails the pull request. If TIM accepts the key but answers in a way contrail didn't
-expect, that is contrail's to fix, so you get a warning and the check still passes.
+expect, that is contrail's to fix, so you get a warning and the check still passes. The command
+arrived in contrail 0.11.0, so with an older pin in your own repo's `requirements.txt` you get a
+warning that the key was not checked.
 
 It also refuses a pull request that **deletes flight data** — a row gone from
 `flight_emissions.csv`, a deleted `flight_emissions.raw.jsonl`, or a deleted export in
