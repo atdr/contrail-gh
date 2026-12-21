@@ -448,9 +448,12 @@ The files fall into three groups:
   (`.markdownlint-cli2.yaml`, `.mdformat.toml`, `requirements-dev.txt`). `.gitignore` decides
   which of `sync.yml`'s outputs git will see, so it travels with the workflows.
   `contrail-surface.json` is a snapshot of the pinned release's shape, not of your data.
-- **Template-owned, pulled by hand:** `README.md`, `AGENTS.md` and `.claude/`. They carry nothing
-  of yours, but you may have edited your README, so they are left out of the command. Diff them
-  with `git diff template/main -- README.md AGENTS.md .claude/` and take what you want.
+- **Template-owned, pulled by hand:** `README.md`, `AGENTS.md`, `.claude/` and
+  `.github/instructions/`. They carry nothing of yours, but you may have edited your README, so they
+  are left out of the command. Diff them with
+  `git diff template/main -- README.md AGENTS.md .claude/ .github/instructions/` and take what you
+  want. `.github/instructions/` is what briefs Copilot code review on a pin-bump pull request, if
+  you have Copilot review turned on.
 - **Yours, never pulled:** `flight_emissions.csv`, `flight_emissions.raw.jsonl`, `passport.html`
   or `passport/`, and any exports in `flighty/` or `openflights/`. The template has a header-only
   CSV and none of the rest.
