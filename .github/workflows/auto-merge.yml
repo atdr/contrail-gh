@@ -19,7 +19,7 @@ concurrency:
 jobs:
   dependabot:
     if: github.repository == 'atdr/contrail-gh'
-    uses: atdr/github-boilerplate/.github/workflows/dependabot-auto-merge.yml@v1.3.0
+    uses: atdr/github-boilerplate/.github/workflows/dependabot-auto-merge.yml@v1.4.0
     permissions:
       contents: write
       pull-requests: write
