@@ -110,8 +110,8 @@ jobs:
           # sync reads it and the check doesn't, the check is inspecting a
           # different repo than the one the sync will write — which is exactly
           # how a new importer's data would go unchecked. TIM_API_KEY is not
-          # matched, and is deliberately absent there: a dry run never prices,
-          # so the key would go unused.
+          # matched: the dry run never prices, so the key belongs to other
+          # steps, which the TIM key check below holds in place.
           while IFS= read -r var; do
             if ! grep -qE "^[[:space:]]*${var}:" "$F"; then
               echo "sync.yml sets ${var} but $F does not, so the check reads different data."
@@ -129,9 +129,10 @@ jobs:
       # instance the dry run sees no TRIPIT_ICAL_URL, configures no TripIt
       # source and passes. check-instance.yml carries a step that fails loudly
       # in that case when the log holds TripIt flights, and one that lists the
-      # importers it read. It cannot be tried here, so hold it in place: it
-      # must be conditioned on Dependabot, read the secret through env, test it
-      # for emptiness, look for tripit_ical rows, fail, and sit before the dry
+      # importers it read. The same step covers TIM_API_KEY, for a log holding
+      # flights TIM priced. It cannot be tried here, so hold it in place: it
+      # must be conditioned on Dependabot, read each secret through env, test it
+      # for emptiness, look for the rows that need it, fail, and sit before the dry
       # run. Each check reads only that step's own lines: a binding elsewhere
       # in the file (the dry run has one) must not satisfy it.
       #
@@ -139,7 +140,7 @@ jobs:
       # run: script before bash starts, even inside single quotes, so a literal
       # secrets expression here would be replaced by the template's empty value
       # and the grep would look for the wrong text.
-      - name: check-instance.yml must fail a Dependabot run that cannot read a feed it needs
+      - name: check-instance.yml must fail a Dependabot run that cannot read a secret it needs
         run: |
           F=.github/workflows/check-instance.yml
           STATUS=0
@@ -171,6 +172,15 @@ jobs:
               echo "The Dependabot step in $F no longer looks for tripit_ical rows in the log."
               STATUS=1
             fi
+            if ! grep -qE 'TIM_API_KEY:[[:space:]]*\$\{\{[[:space:]]*secrets\.TIM_API_KEY[[:space:]]*\}\}' <<<"$BLOCK" \
+               || ! grep -qE '\[ -n "\$TIM_API_KEY" \]' <<<"$BLOCK"; then
+              echo "The Dependabot step in $F no longer tests TIM_API_KEY for emptiness."
+              STATUS=1
+            fi
+            if ! grep -qF 'log_has emissions_source exact typical_route_average' <<<"$BLOCK"; then
+              echo "The Dependabot step in $F no longer looks for priced rows in the log."
+              STATUS=1
+            fi
             if ! grep -qE '^[[:space:]]+exit 1$' <<<"$BLOCK"; then
               echo "The Dependabot step in $F no longer fails. A warning would let the"
               echo "check go green on a feed it never read."
@@ -186,7 +196,65 @@ jobs:
           if [ "$STATUS" -ne 0 ]; then
             exit 1
           fi
-          echo "check-instance.yml fails a Dependabot run that cannot read a feed it needs"
+          echo "check-instance.yml fails a Dependabot run that cannot read a secret it needs"
+
+      # The step that tries the key is never run in atdr/contrail-gh either. A
+      # grep cannot tell which exit statuses fail the job, so run the step's own
+      # script against a stand-in for contrail: 0 passes, 4 (contrail's to fix)
+      # only warns, and anything else fails. A contrail too old to have the
+      # command (its --help fails) is skipped, not failed. The key must also stay
+      # out of the dry run, which never prices.
+      - name: check-instance.yml must try the TIM key, and only warn on exit 4
+        run: |
+          F=.github/workflows/check-instance.yml
+          STATUS=0
+
+          DRY=$(sed -n '/^      - name: Dry run the sync$/,/^        run: /p' "$F")
+          if [ -z "$DRY" ] || grep -qE '^[[:space:]]+TIM_API_KEY:' <<<"$DRY"; then
+            echo "$F must keep TIM_API_KEY out of its dry run step, which never prices."
+            STATUS=1
+          fi
+
+          STEP=$(sed -n '/^      - name: Check that the TIM key works$/,/^  [^ ]/p' "$F")
+          if ! grep -qE 'TIM_API_KEY:[[:space:]]*\$\{\{[[:space:]]*secrets\.TIM_API_KEY[[:space:]]*\}\}' <<<"$STEP"; then
+            echo "$F no longer has a step that gives contrail check the TIM_API_KEY secret."
+            exit 1
+          fi
+
+          # The script is everything indented under `run: |`.
+          SCRIPT=$(sed -n '/^        run: |$/,$p' <<<"$STEP" | sed '1d' | sed -n 's/^          //p')
+          mkdir -p "$RUNNER_TEMP/stub"
+          printf '%s\n' '#!/bin/sh' '[ "$2" = --help ] && exit "$HELP_EXIT"' \
+            'echo "$*" >> "$CALLS"' 'exit "$STUB_EXIT"' > "$RUNNER_TEMP/stub/contrail"
+          chmod +x "$RUNNER_TEMP/stub/contrail"
+
+          # expect ACTOR KEY STUB_EXIT WANTED_EXIT WANTED_CALL [HELP_EXIT]
+          expect() {
+            : > "$RUNNER_TEMP/calls"
+            got=0
+            PATH="$RUNNER_TEMP/stub:$PATH" CALLS="$RUNNER_TEMP/calls" \
+              GITHUB_ACTOR="$1" TIM_API_KEY="$2" STUB_EXIT="$3" HELP_EXIT="${6:-0}" \
+              bash -e -c "$SCRIPT" > /dev/null || got=$?
+            if [ "$got" -ne "$4" ] || [ "$(cat "$RUNNER_TEMP/calls")" != "$5" ]; then
+              echo "The TIM key step in $F: actor '$1', key '$2', contrail exiting $3."
+              echo "  wanted exit $4 after running 'contrail $5'"
+              echo "  got exit $got after running 'contrail $(cat "$RUNNER_TEMP/calls")'"
+              STATUS=1
+            fi
+          }
+          expect octocat key 0 0 check
+          expect octocat key 1 1 check
+          expect octocat key 2 2 check
+          expect octocat key 4 0 check
+          expect octocat "" 1 1 check
+          expect "dependabot[bot]" key 1 1 check
+          expect "dependabot[bot]" "" 1 0 ""
+          expect octocat key 2 0 "" 2
+
+          if [ "$STATUS" -ne 0 ]; then
+            exit 1
+          fi
+          echo "check-instance.yml tries the TIM key, and only warns when the fault is contrail's"
 
       # publish-passport.yml is skipped in atdr/contrail-gh on every run, so
       # nothing here ever exercises it. Its guard has two halves and both are

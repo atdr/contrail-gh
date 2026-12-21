@@ -52,13 +52,14 @@ API key.
 
 Free, no billing required. Restricting the key to just that API is recommended.
 
-#### `TRIPIT_ICAL_URL` again, as a Dependabot secret
+#### Both again, as Dependabot secrets
 
-Add `TRIPIT_ICAL_URL` a second time under **Settings → Secrets and variables → Dependabot**, with
-the same value. GitHub gives a run that Dependabot triggers its Dependabot secrets and none of your
-Actions secrets, so without this copy the check on a contrail upgrade cannot read your feed. See
-"Upgrading contrail" below. If you have never used a TripIt feed, you can skip it: the check only
-needs the secret once your log holds flights that came from TripIt.
+Add `TRIPIT_ICAL_URL` and `TIM_API_KEY` a second time under **Settings → Secrets and variables →
+Dependabot**, with the same values. GitHub gives a run that Dependabot triggers its Dependabot
+secrets and none of your Actions secrets, so without these copies the check on a contrail upgrade
+can neither read your feed nor try your key. See "Upgrading contrail" below. If you have never used
+a TripIt feed, you can skip `TRIPIT_ICAL_URL`: the check only needs it once your log holds flights
+that came from TripIt.
 
 ### 3. Run it once by hand
 
@@ -364,7 +365,7 @@ sync at a time, so a late run and the next one queue rather than overlap.
 `check-template.yml` all install from it:
 
 ```text
-contrails==0.10.0
+contrails==0.11.0
 ```
 
 It's pinned to an exact version rather than tracking `main` so a change upstream can never
@@ -376,11 +377,12 @@ version is out. Merging it is still your deliberate step — and because it's an
 request, `check-instance.yml` dry-runs it against your own feed and your own log first, the same
 as any other change.
 
-That check can only read your TripIt feed if you added `TRIPIT_ICAL_URL` as a **Dependabot** secret
-too (Settings → Secrets and variables → Dependabot, setup step 2). Dependabot's runs can't see
-Actions secrets. When the Dependabot secret is missing and `flight_emissions.csv` holds flights
-whose `source` is `tripit_ical`, `check-instance.yml` fails with a message naming the secret rather
-than passing without having read your feed. A log with no TripIt flights gets a notice instead and
+That check can only read your TripIt feed and try your TIM key if you added `TRIPIT_ICAL_URL` and
+`TIM_API_KEY` as **Dependabot** secrets too (Settings → Secrets and variables → Dependabot, setup
+step 2). Dependabot's runs can't see Actions secrets. When one is missing and
+`flight_emissions.csv` shows you use it, `check-instance.yml` fails with a message naming the secret
+rather than passing on less than it looks like. For the feed that means a flight whose `source` is
+`tripit_ical`, and for the key a flight TIM has priced. A log with neither gets a notice instead and
 the run continues. The same run also lists the importers it read, so its log shows which sources
 were covered.
 
@@ -401,14 +403,18 @@ would do — new flights, matches across sources, anything it couldn't parse. A 
 URL, an export contrail can't read, or a pin bumped across a change that doesn't suit
 your data all fail the pull request instead of the next morning's run.
 
-Two things it deliberately does not do:
+Two things the dry run deliberately does not do:
 
 - **It never writes.** `--dry-run` makes no changes, and the workflow checks that
   afterwards. Running it against your real log is safe.
-- **It never calls the emissions API,** so the job isn't given `TIM_API_KEY` at all. A dry
-  run doesn't price anything, so the key would go unused — and skipping the API is what
-  keeps the check to a few seconds. It does mean the check can't tell you your key still
-  works; the scheduled sync is what tells you that.
+- **It never prices your flights,** so that step isn't given `TIM_API_KEY`.
+
+So the job ends by running `contrail check`, which asks TIM to price two made up flights with your
+key. It sends TIM nothing from your log and writes nothing. A rejected or missing key, or no answer
+from TIM, fails the pull request. If TIM accepts the key but answers in a way contrail didn't
+expect, that is contrail's to fix, so you get a warning and the check still passes. The command
+arrived in contrail 0.11.0, so with an older pin in your own repo's `requirements.txt` you get a
+warning that the key was not checked.
 
 It also refuses a pull request that **deletes flight data** — a row gone from
 `flight_emissions.csv`, a deleted `flight_emissions.raw.jsonl`, or a deleted export in
