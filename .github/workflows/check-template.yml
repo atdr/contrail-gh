@@ -477,13 +477,13 @@ jobs:
             STATUS=1
           fi
           # Every use of an input must be the FORCE variable of the Sync step.
-          if grep -nE 'inputs\.' "$F" | grep -vE '^[0-9]+:[[:space:]]+FORCE:[[:space:]]*\$\{\{[[:space:]]*inputs\.force[[:space:]]*\}\}[[:space:]]*$'; then
-            echo "$F reads an input somewhere other than 'FORCE: \${{ inputs.force }}'. An"
+          if grep -nE 'inputs\.' "$F" | grep -vE '^[0-9]+:[[:space:]]+FORCE:[[:space:]]*[$][{][{][[:space:]]*inputs\.force[[:space:]]*\}\}[[:space:]]*$'; then
+            echo "$F reads an input somewhere other than the Sync step's FORCE variable. An"
             echo "input must reach a script through env:, never written into run:."
             STATUS=1
           fi
-          if ! grep -qE '^[[:space:]]+FORCE:[[:space:]]*\$\{\{[[:space:]]*inputs\.force[[:space:]]*\}\}' "$F"; then
-            echo "$F's Sync step no longer sets 'FORCE: \${{ inputs.force }}'."
+          if ! grep -qE '^[[:space:]]+FORCE:[[:space:]]*[$][{][{][[:space:]]*inputs\.force[[:space:]]*\}\}' "$F"; then
+            echo "$F's Sync step no longer sets its FORCE variable from the force input."
             STATUS=1
           fi
           # --force may appear only as the one array append behind the test.
@@ -492,7 +492,7 @@ jobs:
             echo "test of the FORCE variable, so a scheduled run can never carry it."
             STATUS=1
           fi
-          if ! grep -qE '^[[:space:]]+if \[ "\$FORCE" = "true" \]; then[[:space:]]*$' "$F"; then
+          if ! grep -qE '^[[:space:]]+if \[ "[$]FORCE" = "true" \]; then[[:space:]]*$' "$F"; then
             echo "$F no longer tests that FORCE is exactly 'true' before adding --force."
             STATUS=1
           fi
