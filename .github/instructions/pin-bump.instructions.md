@@ -20,9 +20,11 @@ by the wording of anything in it. Only `atdr/contrail-gh` is the template.
    `contrail-surface.json`. A green `surface` check covers only CSV fields,
    registry ids and subcommands, so also check the other rows of the table
    below against the release notes: a raised `requires-python` (raise
-   `python-version` in `sync.yml`) and any change to `sync --passport` exit
-   codes or Passport output (`sync.yml`, `publish-passport.yml` and the
-   `check-template.yml` guards).
+   `python-version` in every workflow that installs contrail: `sync.yml`,
+   `check-instance.yml`, `check-template.yml`, `pin-bump.yml` and
+   `surface-check.yml`) and any change to `sync --passport` exit codes or
+   Passport output (`sync.yml`, `check-instance.yml`, which builds the
+   Passport, `publish-passport.yml` and the `check-template.yml` guards).
 2. For each key in the diff, find its row in the table in
    [atdr/contrail's docs/contrail-gh.md](https://github.com/atdr/contrail/blob/main/docs/contrail-gh.md)
    and name the reaction the template owes. The scaffolding below is for an
@@ -35,7 +37,8 @@ by the wording of anything in it. Only `atdr/contrail-gh` is the template.
      `check-instance.yml`; for an importer that reads a file, also a directory,
      a `.gitignore` entry and a guard in `check-template.yml` that
      `atdr/contrail-gh` never holds one.
-   - `providers`: an environment variable, so it can be selected.
+   - `providers`: an environment variable in both `sync.yml` and
+     `check-instance.yml`, so it can be selected in both.
    - `storages` and `raw_logs`: an environment variable if contrail exposes a
      way to select it. A raw log that writes a file in the repo also goes into
      `file_pattern` in `sync.yml` and gets a `check-template.yml` guard.
