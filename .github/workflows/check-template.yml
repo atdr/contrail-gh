@@ -460,6 +460,47 @@ jobs:
           fi
           echo "sync.yml serialises runs and never cancels one"
 
+      # contrail refuses to cancel more than two upcoming flights on the word of
+      # an empty calendar, and --force is the only way past that. The checkbox
+      # on "Run workflow" is how an owner passes it. A scheduled run has no
+      # inputs, so --force must stay behind that checkbox, and the input must
+      # reach the script through the environment, never as text in it.
+      - name: sync.yml must pass --force only from the Run workflow checkbox
+        run: |
+          F=.github/workflows/sync.yml
+          STATUS=0
+          if ! grep -qE '^[[:space:]]+force:[[:space:]]*$' "$F" \
+             || ! grep -qE '^[[:space:]]+type:[[:space:]]*boolean[[:space:]]*$' "$F" \
+             || ! grep -qE '^[[:space:]]+default:[[:space:]]*false[[:space:]]*$' "$F"; then
+            echo "$F has lost its 'force' input. workflow_dispatch must declare it as a"
+            echo "boolean that defaults to false."
+            STATUS=1
+          fi
+          # Every use of an input must be the FORCE variable of the Sync step.
+          if grep -nE 'inputs\.' "$F" | grep -vE '^[0-9]+:[[:space:]]+FORCE:[[:space:]]*\$\{\{[[:space:]]*inputs\.force[[:space:]]*\}\}[[:space:]]*$'; then
+            echo "$F reads an input somewhere other than 'FORCE: \${{ inputs.force }}'. An"
+            echo "input must reach a script through env:, never written into run:."
+            STATUS=1
+          fi
+          if ! grep -qE '^[[:space:]]+FORCE:[[:space:]]*\$\{\{[[:space:]]*inputs\.force[[:space:]]*\}\}' "$F"; then
+            echo "$F's Sync step no longer sets 'FORCE: \${{ inputs.force }}'."
+            STATUS=1
+          fi
+          # --force may appear only as the one array append behind the test.
+          if grep -n -e '--force' "$F" | grep -vE '^[0-9]+:[[:space:]]+args\+=\(--force\)[[:space:]]*$' | grep -vE '^[0-9]+:[[:space:]]*#'; then
+            echo "$F passes --force outside 'args+=(--force)'. It must only ever follow the"
+            echo "test of the FORCE variable, so a scheduled run can never carry it."
+            STATUS=1
+          fi
+          if ! grep -qE '^[[:space:]]+if \[ "\$FORCE" = "true" \]; then[[:space:]]*$' "$F"; then
+            echo "$F no longer tests that FORCE is exactly 'true' before adding --force."
+            STATUS=1
+          fi
+          if [ "$STATUS" -ne 0 ]; then
+            exit 1
+          fi
+          echo "sync.yml passes --force only from the Run workflow checkbox"
+
       - name: Install the contrail version this template pins
         run: pip install -r requirements.txt
 

@@ -21,7 +21,16 @@ on:
   # Puts a "Run workflow" button in the Actions tab, so you can test without
   # waiting for the schedule. The button only appears once this file is on your
   # repository's default branch.
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      force:
+        description: >-
+          Let an empty calendar cancel more than two upcoming flights. Leave
+          this unticked. Tick it only when contrail's last run failed saying
+          your TripIt calendar holds no flights and would cancel more than two
+          upcoming ones, and you are sure those flights really were called off.
+        type: boolean
+        default: false
 
 permissions:
   # Required. GITHUB_TOKEN has been read-only by default since February 2023,
@@ -111,9 +120,19 @@ jobs:
           # reads only the newest backup: everything in it is typed by hand, so
           # it fills blanks on a flight another source has and never owns one.
           OPENFLIGHTS_CSV_PATH: openflights/
+          # The "Run workflow" checkbox above. It reaches the script through
+          # the environment, never by writing the expression into the script
+          # text. A scheduled run has no inputs, so this is empty there and
+          # --force is never passed.
+          FORCE: ${{ inputs.force }}
         run: |
+          args=(--csv-path flight_emissions.csv --passport)
+          if [ "$FORCE" = "true" ]; then
+            args+=(--force)
+          fi
+          echo "Running: contrail sync ${args[*]}"
           status=0
-          contrail sync --csv-path flight_emissions.csv --passport || status=$?
+          contrail sync "${args[@]}" || status=$?
           if [ "$status" -eq 3 ]; then
             echo "passport_failed=true" >> "$GITHUB_OUTPUT"
           elif [ "$status" -ne 0 ]; then
