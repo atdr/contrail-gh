@@ -548,6 +548,12 @@ empty calendar cancel more than two upcoming flights** box ticked, as "Changed a
 flights" describes. If they weren't, leave it unticked. `check-instance.yml` only reports this in
 its log and still passes, because a dry run never cancels anything.
 
+**The sync failed with "unrecognized arguments: --force".** The box that lets an empty calendar
+cancel more than two flights was ticked, but your own repo's `requirements.txt` pins a contrail
+older than 0.10.0, the first release with `--force`. Your flight log was not touched. Raise the pin,
+usually by merging the open Dependabot pull request, then run **sync** again with the box ticked.
+With the box unticked, `sync.yml` never passes `--force`, so scheduled runs are not affected.
+
 **The commit-back step failed with a 403.** `permissions: contents: write` is missing from
 `sync.yml`. `GITHUB_TOKEN` has been read-only by default since February 2023.
 
