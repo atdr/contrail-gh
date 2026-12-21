@@ -15,7 +15,8 @@ on:
     # between runs, and a first run late enough to cross midnight UTC would
     # otherwise leave a whole day with none. A second run costs a minute or two
     # and changes nothing that has not changed: the log is written only when its
-    # content differs. It does touch last_checked.txt, so each run commits.
+    # content differs, and last_checked.txt at most once a month, so a run with
+    # nothing new commits nothing.
     - cron: "37 15 * * *"
     - cron: "37 3 * * *"
   # Puts a "Run workflow" button in the Actions tab, so you can test without
@@ -66,6 +67,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        id: checkout
         with:
           # Goes with the concurrency group above. A run that waited in the queue
           # would otherwise check out the commit that triggered it, which is the
@@ -139,11 +141,40 @@ jobs:
             exit "$status"
           fi
 
+      # GitHub documents that it disables a public repository's scheduled
+      # workflows after 60 days with no repository activity. It says nothing
+      # either way about private ones, which is what your own repo must be, so
+      # this marker stays as a cheap guard: a quiet stretch of travel can go
+      # that long with no flight to commit.
+      #
+      # It is rewritten only once the date it holds is over MAX_AGE_DAYS old,
+      # about twelve commits a year rather than one a run. 30 is half of
+      # GitHub's 60, so a missed run, or a whole month of failing ones, still
+      # leaves a month of margin. A missing, empty or unreadable date, or one in
+      # the future, counts as stale.
+      #
+      # It runs even when an earlier step failed, because a sync that fails
+      # every day is exactly the quiet repo the rule would switch off, and the
+      # schedule has to survive to run the fix. The step after the commit
+      # commits the marker alone in that case. Only a cancelled run, which
+      # includes one that hit the timeout, skips it.
       - name: Keepalive marker
-        # GitHub disables scheduled workflows after 60 days with no repository
-        # activity. A quiet stretch of travel could easily mean no new-flight
-        # commits for that long, so always touch a timestamp file.
-        run: date -u +"%Y-%m-%dT%H:%M:%SZ" > last_checked.txt
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        env:
+          MAX_AGE_DAYS: 30
+        run: |
+          stamp=$(head -n 1 last_checked.txt 2>/dev/null || true)
+          last=0
+          if [[ "$stamp" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
+            last=$(date -u -d "$stamp" +%s 2>/dev/null) || last=0
+          fi
+          now=$(date -u +%s)
+          if [ "$last" -gt "$now" ] || [ $(( now - last )) -gt $(( MAX_AGE_DAYS * 86400 )) ]; then
+            date -u +"%Y-%m-%dT%H:%M:%SZ" > last_checked.txt
+            echo "Rewrote last_checked.txt, which held '${stamp}'."
+          else
+            echo "Left last_checked.txt alone: ${stamp} is ${MAX_AGE_DAYS} days old or less."
+          fi
 
       # git status reports a new untracked folder as one entry, passport/,
       # and ghcommit-action would hand that to the API as if it were a file.
@@ -166,7 +197,9 @@ jobs:
         # exists at a time. That is fine: the action finds changes with
         # `git status -- <file_pattern>`, which ignores a path that isn't there.
         # It also stages deletions, which a site makes when a newer contrail
-        # stops shipping an asset.
+        # stops shipping an asset. When nothing in the list changed, which is
+        # the usual run, it prints "No changes detected, exiting" and succeeds
+        # without a commit.
         uses: planetscale/ghcommit-action@a6b150b81dca5dd027baa898604418eec9e11465 # v0.2.22
         with:
           commit_message: "Sync flight emissions"
@@ -176,6 +209,23 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Runs only when a step above failed, the Sync step usually, and commits
+      # last_checked.txt and nothing else. A failed sync can leave its outputs
+      # half done: contrail appends TIM's answers to the raw log while it
+      # prices and saves the CSV only at the end, so the two can disagree, and
+      # the step above is skipped on failure for that reason. The marker alone
+      # is safe to commit, and when it is fresh this commits nothing. The
+      # failure that got here still turns the run red.
+      - name: Commit the keepalive marker alone after a failure
+        if: ${{ failure() && steps.checkout.outcome == 'success' }}
+        uses: planetscale/ghcommit-action@a6b150b81dca5dd027baa898604418eec9e11465 # v0.2.22
+        with:
+          commit_message: "Update the keepalive marker after a failed sync"
+          repo: ${{ github.repository }}
+          branch: ${{ github.ref_name }}
+          file_pattern: "last_checked.txt"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Fail the run if the Passport did not build
         if: steps.sync.outputs.passport_failed == 'true'

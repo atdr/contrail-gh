@@ -489,7 +489,12 @@ jobs:
           # Run the part of the Sync step that builds the arguments, with the
           # variable unset (a scheduled run), false and true, so a --force moved
           # outside its test fails here instead of passing a text match.
-          SNIPPET=$(sed -n '/^[[:space:]]*args=(/,/^[[:space:]]*fi[[:space:]]*$/p' "$F")
+          # And --force may be written nowhere else, as code.
+          if grep -n -e '--force' "$F" | grep -vE '^[0-9]+:[[:space:]]+args\+=\(--force\)[[:space:]]*$' | grep -vE '^[0-9]+:[[:space:]]*#'; then
+            echo "$F writes --force outside 'args+=(--force)'."
+            STATUS=1
+          fi
+          SNIPPET=$(sed -n '/^[[:space:]]*args=(/,/^[[:space:]]*status=0/p' "$F" | sed '$d')
           if [ -z "$SNIPPET" ] || ! grep -q -e '--force' <<<"$SNIPPET"; then
             echo "$F's Sync step no longer builds its arguments in an args=(...) array"
             echo "followed by an if block that adds --force."
@@ -518,6 +523,34 @@ jobs:
             exit 1
           fi
           echo "sync.yml passes --force only from the Run workflow checkbox"
+
+      # The keepalive marker is what a sync that fails every day still commits.
+      # Gated on !cancelled() it runs after a failure; without the commit that
+      # follows a failure, it would be written and thrown away.
+      - name: sync.yml must keep its keepalive marker, even when the sync fails
+        run: |
+          F=.github/workflows/sync.yml
+          STEP=$(sed -n '/- name: Keepalive marker/,/^[[:space:]]*- name:/p' "$F")
+          STATUS=0
+          if ! grep -q '!cancelled()' <<<"$STEP" || ! grep -q 'last_checked.txt' <<<"$STEP"; then
+            echo "$F lost its 'Keepalive marker' step, or the !cancelled() that runs it"
+            echo "after a failed sync."
+            STATUS=1
+          fi
+          # Scoped to the one step: without failure() in its condition, GitHub's
+          # implicit success() skips it on exactly the runs it exists for.
+          COMMIT=$(sed -n '/- name: Commit the keepalive marker alone after a failure/,/^[[:space:]]*- name:/p' "$F")
+          if ! grep -qE '^[[:space:]]+if:.*failure\(\)' <<<"$COMMIT" \
+            || ! grep -qE '^[[:space:]]+file_pattern:[[:space:]]*"last_checked\.txt"[[:space:]]*$' <<<"$COMMIT"; then
+            echo "$F no longer commits last_checked.txt alone after a failure: its step"
+            echo "'Commit the keepalive marker alone after a failure' is gone, or lost"
+            echo "failure() from its if:, or commits more than the marker."
+            STATUS=1
+          fi
+          if [ "$STATUS" -ne 0 ]; then
+            exit 1
+          fi
+          echo "sync.yml writes and commits its keepalive marker, even after a failure"
 
       - name: Install the contrail version this template pins
         run: pip install -r requirements.txt

@@ -122,9 +122,12 @@ this gets it from the file:
 awk -F, 'NR==1{for(i=1;i<=NF;i++)if($i=="emissions_kg_actual")c=i;next} $c!=""{t+=$c} END{printf "%.1f kg CO2e\n",t}' flight_emissions.csv
 ```
 
-Also `last_checked.txt`, a timestamp touched on every run. It exists to guarantee repository
-activity: GitHub disables scheduled workflows after 60 days of inactivity, and a quiet stretch of
-travel could easily mean no new flights to commit for that long.
+Also `last_checked.txt`, a timestamp the sync rewrites once the one it holds is more than 30 days
+old, so about once a month, and even on a day the sync fails. It guards the schedule: GitHub
+documents that a public repository's scheduled workflows are disabled after 60 days with no
+repository activity, and says nothing either way about private ones like yours. A quiet stretch of
+travel could easily mean no new flights to commit for that long, and the marker costs about twelve
+small commits a year.
 
 And `passport.html`, the same log as an interactive dashboard, or a `passport/` folder if you
 publish it as a site; see [Passport](#passport) below.
@@ -349,11 +352,11 @@ suspect anything: a run that is queued or running is still on its way.
 
 The second run is a backstop. TIM won't price a flight after it departs, so the thing to avoid is a
 long gap between runs, and a run late enough to slip past midnight UTC can leave a whole day
-without one. A second run costs a minute or two, and changes nothing that hasn't changed, except
-that each run touches `last_checked.txt`, so you will see two small commits a day. The `:37` minute
-only keeps the runs off the top of the hour. Change the `cron:` lines if you'd rather they ran at
-other times, and keep the two about twelve hours apart. `sync.yml` also allows only one sync at a
-time, so a late run and the next one queue rather than overlap.
+without one. A second run costs a minute or two, and changes nothing that hasn't changed, so a run
+with nothing new commits nothing; `last_checked.txt` adds about one small commit a month. The `:37`
+minute only keeps the runs off the top of the hour. Change the `cron:` lines if you'd rather they
+ran at other times, and keep the two about twelve hours apart. `sync.yml` also allows only one
+sync at a time, so a late run and the next one queue rather than overlap.
 
 ## Upgrading contrail
 
@@ -465,7 +468,7 @@ The files fall into three groups:
 - **Yours, never pulled:** `flight_emissions.csv`, `flight_emissions.raw.jsonl`, `passport.html`
   or `passport/`, and any exports in `flighty/` or `openflights/`. The template has a header-only
   CSV and none of the rest.
-  `last_checked.txt` is regenerated every run and can be ignored either way.
+  `last_checked.txt` is rewritten by the sync about once a month and can be ignored either way.
 
 `flighty/` and `openflights/` are the two directories holding both: each
 `README.md` is template-owned, while any CSV beside it is yours. The
@@ -568,9 +571,10 @@ before the commit but can't block it, and the run is marked failed afterwards so
 the Sync step's log. A contrail upgrade that broke it would usually have failed `check-instance.yml`
 on its pull request first.
 
-**The workflow stopped running.** GitHub disables scheduled workflows after 60 days of no
-repository activity. `last_checked.txt` exists to prevent this, but if it happens, re-enable the
-workflow from the Actions tab.
+**The workflow stopped running.** GitHub documents that it disables a public repository's scheduled
+workflows after 60 days of no repository activity, and does not say whether private ones are
+treated the same. `last_checked.txt` is committed at least once a month, even by a failing sync, to
+prevent this, but if it happens, re-enable the workflow from the Actions tab.
 
 ## License
 
