@@ -486,15 +486,33 @@ jobs:
             echo "$F's Sync step no longer sets its FORCE variable from the force input."
             STATUS=1
           fi
-          # --force may appear only as the one array append behind the test.
-          if grep -n -e '--force' "$F" | grep -vE '^[0-9]+:[[:space:]]+args\+=\(--force\)[[:space:]]*$' | grep -vE '^[0-9]+:[[:space:]]*#'; then
-            echo "$F passes --force outside 'args+=(--force)'. It must only ever follow the"
-            echo "test of the FORCE variable, so a scheduled run can never carry it."
+          # Run the part of the Sync step that builds the arguments, with the
+          # variable unset (a scheduled run), false and true, so a --force moved
+          # outside its test fails here instead of passing a text match.
+          SNIPPET=$(sed -n '/^[[:space:]]*args=(/,/^[[:space:]]*fi[[:space:]]*$/p' "$F")
+          if [ -z "$SNIPPET" ] || ! grep -q -e '--force' <<<"$SNIPPET"; then
+            echo "$F's Sync step no longer builds its arguments in an args=(...) array"
+            echo "followed by an if block that adds --force."
             STATUS=1
-          fi
-          if ! grep -qE '^[[:space:]]+if \[ "[$]FORCE" = "true" \]; then[[:space:]]*$' "$F"; then
-            echo "$F no longer tests that FORCE is exactly 'true' before adding --force."
-            STATUS=1
+          else
+            for CASE in unset false true TRUE 1 ""; do
+              if [ "$CASE" = unset ]; then
+                GOT=$(env -u FORCE bash -c "$SNIPPET"$'\n''echo "${args[*]}"')
+              else
+                GOT=$(FORCE="$CASE" bash -c "$SNIPPET"$'\n''echo "${args[*]}"')
+              fi
+              case "$CASE" in
+                true) WANT=yes ;;
+                *) WANT=no ;;
+              esac
+              HAS=no
+              case " $GOT " in *" --force "*) HAS=yes ;; esac
+              if [ "$HAS" != "$WANT" ]; then
+                echo "$F: with FORCE='${CASE}' the Sync step builds: ${GOT}"
+                echo "--force must be passed when FORCE is exactly 'true' and never otherwise."
+                STATUS=1
+              fi
+            done
           fi
           if [ "$STATUS" -ne 0 ]; then
             exit 1
