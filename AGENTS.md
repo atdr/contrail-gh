@@ -387,3 +387,15 @@ Dependabot's commit. Setting it up in `atdr/contrail-gh`, once:
 
 Without the secrets, the workflow fails at minting a token. Nothing is
 committed and the bump can still be finished by hand.
+
+### Copilot is briefed for the judgment half
+
+`.github/instructions/pin-bump.instructions.md` (`applyTo: "requirements.txt"`)
+tells Copilot code review what to say on a pull request that changes the pin: map
+each surface change to its row in contrail's `docs/contrail-gh.md`, name the
+reactions `atdr/contrail-gh` owes and which are already on the branch, and, in a
+repo created from the template, point at the template's matching pin-bump pull
+request or `vX.Y.Z` tag and "Staying up to date" in the README. It only advises.
+Nothing writes to the branch, and no secret is involved. Review is requested by
+a repository ruleset or by hand; `pin-bump.yml` does not request it. Keep the
+file in step with the table and with the `GUIDANCE` text in `surface-check.yml`.
