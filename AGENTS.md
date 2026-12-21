@@ -107,17 +107,20 @@ departed, and the calendar feed only carries recent trips.
 - `check-instance.yml` runs in your own repo too, on every pull request: it
   dry-runs the sync against your feed, your exports and your log, so a change is
   known good before it merges rather than the next morning. It also builds the
-  Passport, to a temporary path, so an upgrade that breaks it fails there. It
-  writes nothing and never calls the emissions API — a dry run doesn't price, so
-  it isn't given `TIM_API_KEY` at all, which keeps the check quick and off the
-  API. It also refuses a pull request that deletes a row, the raw log or an
+  Passport, to a temporary path, so an upgrade that breaks it fails there. The
+  dry run writes nothing and never prices, so that step isn't given
+  `TIM_API_KEY`. The job's last step is, and runs `contrail check`, which prices
+  two made up flights to prove the key works: a bad key or no answer from TIM
+  fails the pull request, and exit 4, contrail's own fault to fix, only warns.
+  It also refuses a pull request that deletes a row, the raw log or an
   export; label the pull request `allow-data-loss` when that is genuinely what
   you mean.
   Dependabot's pull requests read Dependabot secrets only, so add
-  `TRIPIT_ICAL_URL` there too (Settings → Secrets and variables → Dependabot).
-  A step in `check-instance.yml` fails a Dependabot run that cannot read it
-  when the log holds a `tripit_ical` row, rather than letting the dry run pass
-  without a TripIt source. A log with no such row gets a notice and carries on.
+  `TRIPIT_ICAL_URL` and `TIM_API_KEY` there too (Settings → Secrets and
+  variables → Dependabot). A step in `check-instance.yml` fails a Dependabot run
+  that cannot read the first when the log holds a `tripit_ical` row, or the
+  second when it holds a flight TIM priced, rather than passing without having
+  tried either. A log with no such row gets a notice and carries on.
 
 ## If you are in the template
 
@@ -209,10 +212,11 @@ is a check that drifts.
 its guard skips it there on every run. `check-template.yml` compensates with a
 static check: the file must exist, must still carry that guard, and must declare
 every `_URL` / `_PATH` environment variable `sync.yml` declares — or the pull
-request check inspects a different set of sources than the sync reads. It does
-_not_ take `TIM_API_KEY`, and that omission is deliberate: a dry run never
-prices, so the key would go unused and the check stays quick and off the
-emissions API.
+request check inspects a different set of sources than the sync reads.
+`TIM_API_KEY` stays out of the dry run step, which never prices. It goes to the
+Dependabot guard and to the last step, `contrail check`, and
+`check-template.yml` runs that step's script against a stand-in for contrail to
+prove that a bad key fails the job and exit 4 only warns.
 
 The call to `markdown.yml` from `check-instance.yml` has the same blind spot,
 and `check-template.yml` checks it the same way: `markdown.yml` must exist, both

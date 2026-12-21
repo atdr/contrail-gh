@@ -42,51 +42,75 @@ jobs:
         run: pip install -r requirements.txt
 
       # A run Dependabot triggers reads Dependabot secrets only; the Actions
-      # secret of the same name is not available to it. Without this step the
+      # secrets of the same names are not available to it. Without this step the
       # dry run below would see no TRIPIT_ICAL_URL, configure no TripIt source,
-      # and pass having never parsed the feed: the one pull request this check
-      # exists for would go green on less than it looks like. Failing is the
-      # point. check-template.yml holds this step in place, since it never runs
-      # in atdr/contrail-gh.
+      # and pass having never parsed the feed, and the last step would have no
+      # key to try: the one pull request this check exists for would go green on
+      # less than it looks like. Failing is the point. check-template.yml holds
+      # this step in place, since it never runs in atdr/contrail-gh.
       #
-      # It fails only when it matters: the secret is empty and the log holds at
-      # least one row whose source is tripit_ical. A repo that never read a
-      # TripIt feed has no such row, so it gets a notice and the run continues.
+      # It fails only when it matters: a secret is empty and the log shows that
+      # secret has been used, meaning a row whose source is tripit_ical for the
+      # feed, or a row TIM priced for the key. A repo with no such row gets a
+      # notice and the run continues. Both secrets are tested before failing, so
+      # one run names everything that is missing.
+      #
       # The column is read by header name with Python's csv module, so a row
       # with an embedded newline or a reordered column is still read correctly.
-      # The secret goes in through env and is only tested for emptiness, never
+      # The secrets go in through env and are only tested for emptiness, never
       # printed.
-      - name: A Dependabot pull request must be able to read the TripIt feed
+      - name: A Dependabot pull request must be able to read the secrets it needs
         if: github.actor == 'dependabot[bot]'
         env:
           TRIPIT_ICAL_URL: ${{ secrets.TRIPIT_ICAL_URL }}
+          TIM_API_KEY: ${{ secrets.TIM_API_KEY }}
         run: |
-          if [ -n "$TRIPIT_ICAL_URL" ]; then
-            echo "TRIPIT_ICAL_URL is available to this Dependabot run"
-            exit 0
-          fi
-          if python - <<'PY'
+          # log_has COLUMN VALUE...: does any row hold one of these values?
+          log_has() {
+            python - "$@" <<'PY'
           import csv, sys
 
+          column, *values = sys.argv[1:]
           try:
               with open("flight_emissions.csv", newline="") as f:
-                  found = any(row.get("source") == "tripit_ical" for row in csv.DictReader(f))
+                  found = any(row.get(column) in values for row in csv.DictReader(f))
           except FileNotFoundError:
               found = False
           sys.exit(0 if found else 1)
           PY
-          then
+          }
+
+          missing=""
+          if [ -n "$TRIPIT_ICAL_URL" ]; then
+            echo "TRIPIT_ICAL_URL is available to this Dependabot run"
+          elif log_has source tripit_ical; then
             echo "::error::TRIPIT_ICAL_URL is not available to this Dependabot pull request."
-            echo "Your log holds flights from your TripIt feed, but a run Dependabot triggers"
-            echo "can read Dependabot secrets only, not the Actions secret of the same name."
-            echo "The dry run would skip the feed and pass without the new release ever"
-            echo "having parsed it."
+            echo "Your log holds flights from your TripIt feed, so the dry run would skip"
+            echo "the feed and pass without the new release ever having parsed it."
+            missing="$missing TRIPIT_ICAL_URL"
+          else
+            echo "::notice::TRIPIT_ICAL_URL is not set and the log holds no TripIt flights, so the feed was not checked."
+          fi
+
+          if [ -n "$TIM_API_KEY" ]; then
+            echo "TIM_API_KEY is available to this Dependabot run"
+          elif log_has emissions_source exact typical_route_average; then
+            echo "::error::TIM_API_KEY is not available to this Dependabot pull request."
+            echo "Your log holds flights TIM priced, so this check would pass without the"
+            echo "new release ever having asked TIM for a figure."
+            missing="$missing TIM_API_KEY"
+          else
+            echo "::notice::TIM_API_KEY is not set and the log holds no priced flights, so the key was not checked."
+          fi
+
+          if [ -n "$missing" ]; then
             echo
-            echo "Add TRIPIT_ICAL_URL again under Settings > Secrets and variables >"
-            echo "Dependabot, then re-run this job."
+            echo "A run Dependabot triggers can read Dependabot secrets only, not the"
+            echo "Actions secrets of the same names. Add each of these again under"
+            echo "Settings > Secrets and variables > Dependabot, then re-run this job:"
+            echo " $missing"
             exit 1
           fi
-          echo "::notice::TRIPIT_ICAL_URL is not set and the log holds no TripIt flights, so the feed was not checked."
 
       # The point of the whole workflow: parse every source this repo is
       # configured with, reconcile against the log it already has, and report.
@@ -101,14 +125,8 @@ jobs:
           FLIGHTY_CSV_PATH: flighty/
           OPENFLIGHTS_CSV_PATH: openflights/
           # TIM_API_KEY is deliberately absent. --dry-run returns before it ever
-          # builds an emissions provider, so the key would go unused: handing it
-          # to this job would grant a secret to a step that cannot reach the
-          # API. Not pricing is also what keeps the check quick and off the
-          # emissions API entirely, which is the point of using --dry-run rather
-          # than a full sync against a scratch file.
-          #
-          # It does mean nothing in this job proves the key still works. The
-          # scheduled sync is what proves that.
+          # builds an emissions provider, so the key would go unused here. The
+          # last step in this job is the one that tries the key.
         run: contrail sync --csv-path flight_emissions.csv --dry-run
 
       # Lists the importers the dry run above read, so a log shows at a glance
@@ -217,6 +235,36 @@ jobs:
 
           print(f"flight_emissions.csv: {base} -> {head} row(s)")
           PY
+
+      # The dry run never prices, so this is what proves the key still works and
+      # that TIM still answers the way the pinned release expects. `contrail
+      # check` prices two made up flights: it reads no feed, export or log, and
+      # writes nothing.
+      #
+      # Last on purpose, so that TIM being down cannot hide what the steps above
+      # found. Exit 4 means TIM took the key but did not answer as contrail
+      # expected, which is for contrail to fix and not for you, so it only
+      # warns. Any other failure is the key or the connection, and the next
+      # scheduled sync would hit it too.
+      #
+      # A Dependabot run gets here with no key only when the guard above found
+      # no priced flight in the log, so there is nothing to check yet.
+      - name: Check that the TIM key works
+        env:
+          TIM_API_KEY: ${{ secrets.TIM_API_KEY }}
+        run: |
+          if [ -z "$TIM_API_KEY" ] && [ "$GITHUB_ACTOR" = "dependabot[bot]" ]; then
+            echo "No TIM_API_KEY for this Dependabot run and no priced flights in the log, so there is nothing to check."
+            exit 0
+          fi
+          status=0
+          contrail check || status=$?
+          if [ "$status" -eq 4 ]; then
+            echo "::warning::TIM accepted the key but did not answer as contrail expected. This is contrail's to fix, not yours: see the output above, and https://github.com/atdr/contrail/issues"
+          elif [ "$status" -ne 0 ]; then
+            echo "::error::contrail check failed, and the next sync is likely to fail the same way. The output above says why."
+            exit "$status"
+          fi
 
   # The mirror of check-template.yml's call: the same check, on your own docs.
   # Delete this job if you would rather your Markdown were not checked.

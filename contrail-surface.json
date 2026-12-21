@@ -45,6 +45,7 @@
     "local_csv"
   ],
   "subcommands": [
+    "check",
     "importers",
     "init",
     "passport",
