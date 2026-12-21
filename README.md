@@ -302,6 +302,17 @@ If an upcoming flight disappears from the feed it is marked `cancelled` in the
 never price a past flight again — but it stops counting toward your total. If it
 comes back, so does the row.
 
+A valid but empty TripIt calendar is read as empty, not as an error, which is
+what lets you cancel your last trip: the upcoming flights it no longer lists
+are marked `cancelled`, at most two per run. If it would cancel more, the sync
+fails, writes nothing and says so in the Sync step's log, because a calendar
+that is wrongly empty looks the same. Once you are sure those flights really
+were called off, go to the **Actions** tab → **sync** → **Run workflow**, tick
+**Let an empty calendar cancel more than two upcoming flights** and run it. That
+box is the only way `sync.yml` passes contrail's `--force`, and the scheduled
+runs never tick it. A calendar that can't be read at all, such as a revoked feed
+URL, still fails the run, and ticking the box doesn't change that.
+
 From the day after departure a row is frozen and only you can change it.
 
 ## Timing your syncs
@@ -532,6 +543,19 @@ rather than this one, so it's worth a look before carrying on.
 
 **The first scheduled run failed.** Almost always missing secrets — see step 2. Secrets never
 carry over from a template.
+
+**The sync failed saying a source "holds no flights at all".** Your TripIt calendar was read and
+lists no flights, and the sync would cancel more than two upcoming ones. Check the feed in TripIt
+first: if the flights really were called off, run **sync** from the Actions tab with the **Let an
+empty calendar cancel more than two upcoming flights** box ticked, as "Changed and cancelled
+flights" describes. If they weren't, leave it unticked. `check-instance.yml` only reports this in
+its log and still passes, because a dry run never cancels anything.
+
+**The sync failed with "unrecognized arguments: --force".** The box that lets an empty calendar
+cancel more than two flights was ticked, but your own repo's `requirements.txt` pins a contrail
+older than 0.10.0, the first release with `--force`. Your flight log was not touched. Raise the pin,
+usually by merging the open Dependabot pull request, then run **sync** again with the box ticked.
+With the box unticked, `sync.yml` never passes `--force`, so scheduled runs are not affected.
 
 **The commit-back step failed with a 403.** `permissions: contents: write` is missing from
 `sync.yml`. `GITHUB_TOKEN` has been read-only by default since February 2023.

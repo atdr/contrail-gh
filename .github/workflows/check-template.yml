@@ -460,6 +460,70 @@ jobs:
           fi
           echo "sync.yml serialises runs and never cancels one"
 
+      # contrail refuses to cancel more than two upcoming flights on the word of
+      # an empty calendar, and --force is the only way past that. The checkbox
+      # on "Run workflow" is how an owner passes it. A scheduled run has no
+      # inputs, so --force must stay behind that checkbox, and the input must
+      # reach the script through the environment, never as text in it.
+      - name: sync.yml must pass --force only from the Run workflow checkbox
+        run: |
+          F=.github/workflows/sync.yml
+          STATUS=0
+          if ! grep -qE '^[[:space:]]+force:[[:space:]]*$' "$F" \
+             || ! grep -qE '^[[:space:]]+type:[[:space:]]*boolean[[:space:]]*$' "$F" \
+             || ! grep -qE '^[[:space:]]+default:[[:space:]]*false[[:space:]]*$' "$F"; then
+            echo "$F has lost its 'force' input. workflow_dispatch must declare it as a"
+            echo "boolean that defaults to false."
+            STATUS=1
+          fi
+          # Every use of an input must be the FORCE variable of the Sync step.
+          if grep -nE 'inputs\.' "$F" | grep -vE '^[0-9]+:[[:space:]]+FORCE:[[:space:]]*[$][{][{][[:space:]]*inputs\.force[[:space:]]*\}\}[[:space:]]*$'; then
+            echo "$F reads an input somewhere other than the Sync step's FORCE variable. An"
+            echo "input must reach a script through env:, never written into run:."
+            STATUS=1
+          fi
+          if ! grep -qE '^[[:space:]]+FORCE:[[:space:]]*[$][{][{][[:space:]]*inputs\.force[[:space:]]*\}\}' "$F"; then
+            echo "$F's Sync step no longer sets its FORCE variable from the force input."
+            STATUS=1
+          fi
+          # Run the part of the Sync step that builds the arguments, with the
+          # variable unset (a scheduled run), false and true, so a --force moved
+          # outside its test fails here instead of passing a text match.
+          # And --force may be written nowhere else, as code.
+          if grep -n -e '--force' "$F" | grep -vE '^[0-9]+:[[:space:]]+args\+=\(--force\)[[:space:]]*$' | grep -vE '^[0-9]+:[[:space:]]*#'; then
+            echo "$F writes --force outside 'args+=(--force)'."
+            STATUS=1
+          fi
+          SNIPPET=$(sed -n '/^[[:space:]]*args=(/,/^[[:space:]]*status=0/p' "$F" | sed '$d')
+          if [ -z "$SNIPPET" ] || ! grep -q -e '--force' <<<"$SNIPPET"; then
+            echo "$F's Sync step no longer builds its arguments in an args=(...) array"
+            echo "followed by an if block that adds --force."
+            STATUS=1
+          else
+            for CASE in unset false true TRUE 1 ""; do
+              if [ "$CASE" = unset ]; then
+                GOT=$(env -u FORCE bash -c "$SNIPPET"$'\n''echo "${args[*]}"')
+              else
+                GOT=$(FORCE="$CASE" bash -c "$SNIPPET"$'\n''echo "${args[*]}"')
+              fi
+              case "$CASE" in
+                true) WANT=yes ;;
+                *) WANT=no ;;
+              esac
+              HAS=no
+              case " $GOT " in *" --force "*) HAS=yes ;; esac
+              if [ "$HAS" != "$WANT" ]; then
+                echo "$F: with FORCE='${CASE}' the Sync step builds: ${GOT}"
+                echo "--force must be passed when FORCE is exactly 'true' and never otherwise."
+                STATUS=1
+              fi
+            done
+          fi
+          if [ "$STATUS" -ne 0 ]; then
+            exit 1
+          fi
+          echo "sync.yml passes --force only from the Run workflow checkbox"
+
       # The keepalive marker is what a sync that fails every day still commits.
       # Gated on !cancelled() it runs after a failure; without the commit that
       # follows a failure, it would be written and thrown away.
