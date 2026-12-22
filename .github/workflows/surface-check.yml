@@ -11,6 +11,11 @@
 # configuring or testing whatever's new: an importer nothing in config
 # references is simply never invoked.
 #
+# What to do about a failure depends on the repo, so the message does too. In
+# atdr/contrail-gh a person decides what the template owes. In a repo created
+# from it that decision has been made, or is about to be, in atdr/contrail-gh:
+# the message there says how to copy the result. check-template.yml runs both.
+#
 # A registry can be entirely absent from an older pin rather than merely
 # different — contrail.storage grew STORAGES and RAW_LOGS after 0.4.0, for
 # instance. That shows up here as null, not a crash: a registry going from null
@@ -49,10 +54,12 @@ jobs:
         run: |
           python - <<'PY'
           import json
+          import os
           import re
           import shutil
           import subprocess
           import sys
+          from importlib.metadata import version
 
           def optional_import(module, name):
               # None means the pin predates this registry, not an error: an
@@ -146,9 +153,49 @@ jobs:
               ),
           }
 
+          IN_TEMPLATE = os.environ.get("GITHUB_REPOSITORY") == "atdr/contrail-gh"
+
+          # Printed in a repo created from the template. Nobody should decide
+          # anything there, and an agent asked to fix the check should be able
+          # to follow it. Same files as the README's "Staying up to date".
+          COPY_FROM_TEMPLATE = """\
+          What to do: copy atdr/contrail-gh's files. There is nothing to decide here.
+
+          atdr/contrail-gh is the template this repo was created from. It decides how to
+          react to each contrail release, and this repo copies the result. This repo pins
+          contrails=={pin}. See which version the template pins:
+
+              git fetch https://github.com/atdr/contrail-gh.git main
+              git show FETCH_HEAD:requirements.txt
+
+          - The template pins {pin}: it has reacted. On this pull request's branch, run
+
+              git checkout FETCH_HEAD -- .github/workflows/ requirements.txt \\
+                contrail-surface.json .markdownlint-cli2.yaml .mdformat.toml \\
+                requirements-dev.txt .gitignore
+
+            then review the diff, commit and push.
+          - The template pins an older version: it has not reacted yet. Leave this pull
+            request open and look again in a few days.
+          - The template pins a newer version: run the same command and keep its newer pin.
+
+          Do not edit contrail-surface.json by hand to make this check pass, and do not
+          touch flight_emissions.csv, the raw log or any export. If you hold an older pin
+          on purpose, see "Staying up to date" in atdr/contrail-gh's README."""
+
           if actual != expected:
               print("contrail's public surface no longer matches contrail-surface.json.")
               print()
+              if not IN_TEMPLATE:
+                  for key in sorted(set(actual) | set(expected)):
+                      a, e = actual.get(key) or [], expected.get(key) or []
+                      if a != e:
+                          added = [x for x in a if x not in e]
+                          removed = [x for x in e if x not in a]
+                          print(f"{key}: +{added} -{removed}")
+                  print()
+                  print(COPY_FROM_TEMPLATE.format(pin=version("contrails")))
+                  sys.exit(1)
               for key in sorted(set(actual) | set(expected)):
                   a, e = actual.get(key), expected.get(key)
                   if a != e:
