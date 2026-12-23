@@ -396,12 +396,34 @@ committed and the bump can still be finished by hand.
 
 ### Copilot is briefed for the judgment half
 
-`.github/instructions/pin-bump.instructions.md` (`applyTo: "requirements.txt"`)
-tells Copilot code review what to say on a pull request that changes the pin: map
-each surface change to its row in contrail's `docs/contrail-gh.md`, name the
-reactions `atdr/contrail-gh` owes and which are already on the branch, and, in a
-repo created from the template, point at the template's matching pin-bump pull
-request or `vX.Y.Z` tag and "Staying up to date" in the README. It only advises.
-Nothing writes to the branch, and no secret is involved. Review is requested by
-a repository ruleset or by hand; `pin-bump.yml` does not request it. Keep the
-file in step with the table and with the `GUIDANCE` text in `surface-check.yml`.
+`.github/instructions/pin-bump.instructions.md` tells Copilot code review what
+to say on a pull request that changes the pin: map each surface change to its
+row in contrail's `docs/contrail-gh.md`, name the reactions `atdr/contrail-gh`
+owes and which are already on the branch, and, in a repo created from the
+template, point at the template's matching pin-bump pull request or `vX.Y.Z` tag
+and "Staying up to date" in the README. It only advises. Nothing writes to the
+branch, and no secret is involved. Review is requested by a repository ruleset
+or by hand; `pin-bump.yml` does not request it. Keep the file in step with the
+table and with the `GUIDANCE` text in `surface-check.yml`.
+
+Its `applyTo` names three files because Copilot code review
+[skips `requirements.txt`](https://docs.github.com/en/copilot/reference/review-excluded-files)
+by default, so that name alone would never bring the brief in:
+
+- `.github/ISSUE_TEMPLATE/bug_report.yml` quotes the pin, and `pin-bump.yml`
+  updates it on every bump in `atdr/contrail-gh`. It changes for little else.
+- `contrail-surface.json` changes when a release changes the surface, in
+  `atdr/contrail-gh` and in a repo that copies the result.
+- `requirements.txt` counts only where a Copilot dependency scan is on (Settings
+  → Copilot → Code review). GitHub's docs say Copilot can then review it. That
+  is untested, and so is whether the brief then applies.
+
+So Dependabot's own commit, which changes `requirements.txt` alone, gets no
+review by default. In `atdr/contrail-gh`, request one after `pin-bump.yml` has
+pushed. In a repo created from the template there is nothing to review until the
+template's files are copied in.
+
+Agent Merge is a separate Copilot feature that acts on a failed check. In a repo
+created from the template it has followed the `surface` check's message, copied
+the template's files and pushed them. GitHub then held the checks on that push
+until a person approved them.

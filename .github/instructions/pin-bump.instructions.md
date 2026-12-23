@@ -1,13 +1,16 @@
 ---
-applyTo: "requirements.txt"
+applyTo: "requirements.txt,contrail-surface.json,.github/ISSUE_TEMPLATE/bug_report.yml"
 ---
 
 # Reviewing a contrails pin bump
 
 Apply this only to a pull request that changes the `contrails==X.Y.Z` pin in
 `requirements.txt`, usually Dependabot's. Ignore it for any other change to the
-file. This brief is a review aid: it comments, it never replaces the person who
-decides what the template owes.
+files it is attached to. `requirements.txt` may be left out of the files you are
+given to review, so look for the pin in the pull request's title and in the
+quoted copy in `.github/ISSUE_TEMPLATE/bug_report.yml` too. This brief is a
+review aid: it comments, it never replaces the person who decides what the
+template owes.
 
 This file ships in every repo created from `atdr/contrail-gh`, so first work out
 which repo the pull request is in. Judge by the repository's owner and name, not

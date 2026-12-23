@@ -391,6 +391,17 @@ workflows need to know about. You don't have to work out what: the template make
 you copy it. The failed check's log has the commands, and tells you to wait if the template hasn't
 caught up yet.
 
+If you have a paid GitHub Copilot plan, Copilot can do the copying. Click **Watch and fix** in the
+pull request's merge box and choose **Fix failed Actions workflows**. GitHub calls this
+[Agent Merge](https://docs.github.com/en/copilot/how-tos/copilot-on-github/use-copilot-agents/watch-and-fix-pull-requests).
+It follows the commands in the failed check's log and pushes the result to the pull request. GitHub
+may hold the checks on that push until you click **Approve and run workflows**, so look through the
+changes first. Merging is still up to you.
+
+Copilot code review is a separate feature. By default it skips a pull request that changes only
+`requirements.txt`, which is what Dependabot opens in your own repo. Its review then says it
+couldn't review any files. That is expected, and nothing is wrong with the pull request.
+
 ## Checking a change before you merge it
 
 Bumping the pin, adding an export, editing the workflow — those are the changes that can
@@ -477,8 +488,9 @@ The files fall into three groups:
   `.github/instructions/`. They carry nothing of yours, but you may have edited your README, so they
   are left out of the command. Diff them with
   `git diff template/main -- README.md AGENTS.md .claude/ .github/instructions/` and take what you
-  want. `.github/instructions/` is what briefs Copilot code review on a pin-bump pull request, if
-  you have Copilot review turned on.
+  want. `.github/instructions/` briefs Copilot code review on a pin-bump pull request, if you use it.
+  Copilot skips `requirements.txt`, so in your own repo the brief matters only once the pull request
+  also changes `contrail-surface.json`.
 - **Yours, never pulled:** `flight_emissions.csv`, `flight_emissions.raw.jsonl`, `passport.html`
   or `passport/`, and any exports in `flighty/` or `openflights/`. The template has a header-only
   CSV and none of the rest.
