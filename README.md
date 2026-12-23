@@ -490,8 +490,10 @@ The files fall into three groups:
   `git diff template/main -- README.md AGENTS.md .claude/ .github/instructions/` and take what you
   want. `.github/instructions/` briefs Copilot code review on a pin-bump pull request, if you use it.
   Copilot skips `requirements.txt` by default, so the brief applies only once the pull request also
-  changes `contrail-surface.json` or `.github/ISSUE_TEMPLATE/bug_report.yml`. In your own repo that
-  is normally when you copy in the template's files.
+  changes `contrail-surface.json` or `.github/ISSUE_TEMPLATE/bug_report.yml`. The command below
+  brings in the first. The second is left out on purpose: the version it quotes is only an example
+  in a form, and it is there to attach the brief to bumps in `atdr/contrail-gh`. A bump that leaves
+  `contrail-surface.json` unchanged has nothing for the brief to say in your own repo.
 - **Yours, never pulled:** `flight_emissions.csv`, `flight_emissions.raw.jsonl`, `passport.html`
   or `passport/`, and any exports in `flighty/` or `openflights/`. The template has a header-only
   CSV and none of the rest.
