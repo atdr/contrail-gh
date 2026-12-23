@@ -24,8 +24,7 @@ on:
     paths:
       - requirements.txt
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   tag:
@@ -33,6 +32,8 @@ jobs:
     timeout-minutes: 10
     if: github.repository == 'atdr/contrail-gh'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:

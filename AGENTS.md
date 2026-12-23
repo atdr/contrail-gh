@@ -291,8 +291,10 @@ keeps its schedule. Don't remove it, and don't go back to writing it on every
 run. In `atdr/contrail-gh`, `check-template.yml` fails the build if either step
 is lost.
 
-**`permissions: contents: write` is required.** `GITHUB_TOKEN` has been read-only
-by default since February 2023; without it the commit-back step 403s.
+**`permissions: contents: write` is required** on the job in `sync.yml`.
+`GITHUB_TOKEN` has been read-only by default since February 2023; without it the
+commit-back step 403s. Keep it on the job: the workflow's own `permissions` stay
+`{}`, so a job added later gets no write access by accident.
 
 **Every workflow is named after its own file**, and the description goes on the
 job. GitHub labels a check `<workflow name> / <job name>` and never shows the
