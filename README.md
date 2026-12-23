@@ -489,8 +489,9 @@ The files fall into three groups:
   are left out of the command. Diff them with
   `git diff template/main -- README.md AGENTS.md .claude/ .github/instructions/` and take what you
   want. `.github/instructions/` briefs Copilot code review on a pin-bump pull request, if you use it.
-  Copilot skips `requirements.txt`, so in your own repo the brief matters only once the pull request
-  also changes `contrail-surface.json`.
+  Copilot skips `requirements.txt` by default, so the brief applies only once the pull request also
+  changes `contrail-surface.json` or `.github/ISSUE_TEMPLATE/bug_report.yml`. In your own repo that
+  is normally when you copy in the template's files.
 - **Yours, never pulled:** `flight_emissions.csv`, `flight_emissions.raw.jsonl`, `passport.html`
   or `passport/`, and any exports in `flighty/` or `openflights/`. The template has a header-only
   CSV and none of the rest.
