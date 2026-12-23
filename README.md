@@ -386,6 +386,11 @@ rather than passing on less than it looks like. For the feed that means a flight
 the run continues. The same run also lists the importers it read, so its log shows which sources
 were covered.
 
+If the `surface` check fails on that pull request, the release added or removed something the
+workflows need to know about. You don't have to work out what: the template makes that change, and
+you copy it. The failed check's log has the commands, and tells you to wait if the template hasn't
+caught up yet.
+
 ## Checking a change before you merge it
 
 Bumping the pin, adding an export, editing the workflow — those are the changes that can

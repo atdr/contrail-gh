@@ -643,6 +643,64 @@ jobs:
           print(f"header matches ({len(header)} columns)")
           PY
 
+      # surface-check.yml says one thing in atdr/contrail-gh (decide what the
+      # template owes) and another in a repo created from it (copy the template's
+      # files). Only the first can ever show up in atdr/contrail-gh, so run the
+      # check's own script against a wrong surface, as each repo, and hold the
+      # copied file list to the one in the README.
+      - name: surface-check.yml must tell an instance to copy, not to decide
+        run: |
+          SCRIPT=$(sed -n "/python - <<'PY'/,/^          PY$/p" .github/workflows/surface-check.yml \
+                   | sed '1d;$d' | sed 's/^          //')
+          WORK="$RUNNER_TEMP/surface"
+          mkdir -p "$WORK"
+          python - "$WORK/contrail-surface.json" <<'PY'
+          import json, sys
+
+          surface = json.load(open("contrail-surface.json"))
+          surface["subcommands"].remove("sync")
+          json.dump(surface, open(sys.argv[1], "w"))
+          PY
+
+          # run REPOSITORY OUTPUT: the check must fail, and say why.
+          run() {
+            if (cd "$WORK" && GITHUB_REPOSITORY="$1" python -c "$SCRIPT") > "$2" 2>&1; then
+              echo "surface-check.yml passed on a wrong contrail-surface.json, as $1."
+              exit 1
+            fi
+          }
+          run atdr/contrail-gh "$WORK/template"
+          run octocat/my-contrail "$WORK/instance"
+
+          STATUS=0
+          if ! grep -q 'judgment call' "$WORK/template" || grep -q 'nothing to decide' "$WORK/template"; then
+            echo "In atdr/contrail-gh, surface-check.yml no longer asks for a decision:"
+            cat "$WORK/template"
+            STATUS=1
+          fi
+          if ! grep -q 'nothing to decide' "$WORK/instance" || grep -q 'judgment call' "$WORK/instance"; then
+            echo "In a repo created from the template, surface-check.yml no longer says to"
+            echo "copy the template's files:"
+            cat "$WORK/instance"
+            STATUS=1
+          fi
+
+          # The files after `git checkout REF --`, up to the last one, .gitignore.
+          files() {
+            tr '\n\\' '  ' < "$1" | grep -oE "git checkout $2 -- [^#]*\.gitignore" \
+              | head -1 | sed 's/.* -- //' | tr -s ' ' '\n' | sort
+          }
+          if [ -z "$(files README.md template/main)" ] \
+             || [ "$(files README.md template/main)" != "$(files "$WORK/instance" FETCH_HEAD)" ]; then
+            echo "surface-check.yml and the README's \"Staying up to date\" copy different files."
+            STATUS=1
+          fi
+
+          if [ "$STATUS" -ne 0 ]; then
+            exit 1
+          fi
+          echo "surface-check.yml says the right thing in each repo"
+
       - name: The template must never carry real flight data
         run: |
           LINES=$(wc -l < flight_emissions.csv)

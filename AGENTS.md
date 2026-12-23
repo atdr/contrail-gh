@@ -90,10 +90,12 @@ departed, and the calendar feed only carries recent trips.
 - Upgrading contrail means merging the Dependabot pull request that bumps the
   pin in `requirements.txt`. Check
   [contrail's releases](https://github.com/atdr/contrail/releases) for what
-  changed first. If the bump fails the surface check, the template has usually
-  already reacted to that release: pull the template's files onto the
-  Dependabot branch (see "Staying up to date" in the README), then squash
-  merge, as "When contrail changes" below explains.
+  changed first. If the bump fails the surface check, there is nothing to decide
+  in your own repo: `atdr/contrail-gh` decides how to react to a release, and
+  your repo copies the result. The failed check prints the commands. Copy the
+  template's files onto the Dependabot branch once the template pins that
+  version, and wait if it does not yet. Then squash merge, as "When contrail
+  changes" below explains.
 - Pulling template updates is manual and one file at a time; see "Staying up to
   date" in the README. Re-apply your own pin in `requirements.txt` afterwards
   if the template's copy overwrote it.
