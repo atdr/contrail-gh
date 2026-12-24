@@ -7,6 +7,10 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # Dependabot already waits 3 days by default. Stated here so a change to
+    # that default cannot shorten the wait.
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: chore
       include: scope

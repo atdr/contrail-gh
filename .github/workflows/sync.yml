@@ -33,10 +33,8 @@ on:
         type: boolean
         default: false
 
-permissions:
-  # Required. GITHUB_TOKEN has been read-only by default since February 2023,
-  # and without this the commit-back step fails with a 403.
-  contents: write
+# Nothing by default. The job below asks for the one permission it needs.
+permissions: {}
 
 # One sync at a time, and never cancel one that is running. Two syncs read the
 # same log, both price, both append to the raw log in their own checkout, and
@@ -65,6 +63,10 @@ jobs:
     # from the template, whose name differs.
     if: github.repository != 'atdr/contrail-gh'
     runs-on: ubuntu-latest
+    permissions:
+      # Required. GITHUB_TOKEN has been read-only by default since February
+      # 2023, and without this the commit-back step fails with a 403.
+      contents: write
     steps:
       - uses: actions/checkout@v7
         id: checkout
