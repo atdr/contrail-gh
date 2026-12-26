@@ -365,7 +365,7 @@ sync at a time, so a late run and the next one queue rather than overlap.
 `check-template.yml` all install from it:
 
 ```text
-contrails==0.11.0
+contrails==0.12.0
 ```
 
 It's pinned to an exact version rather than tracking `main` so a change upstream can never
