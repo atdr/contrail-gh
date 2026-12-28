@@ -163,7 +163,7 @@ load-bearing:**
 | Workflow               | Guard                                                   | Runs in               |
 | ---------------------- | ------------------------------------------------------- | --------------------- |
 | `check-template.yml`   | `if: github.repository == 'atdr/contrail-gh'`           | the template only     |
-| `tag-pin.yml`          | `if: github.repository == 'atdr/contrail-gh'`           | the template only     |
+| `tag-pin.yml`          | the template guard, on `main` only                      | the template only     |
 | `pin-bump.yml`         | the template guard, plus Dependabot as author and actor | the template only     |
 | `checks.yml`           | the template guard, on every job                        | the template only     |
 | `pull-request.yml`     | the template guard, on every job                        | the template only     |
@@ -355,8 +355,10 @@ change: the surface and template checks fail on the bump alone and on the
 reactions alone, so no ordering of separate commits keeps every commit on
 `main` green. Push the reactions to Dependabot's branch as ordinary commits for
 review, then squash. GitHub credits every other commit author with a
-`Co-authored-by` trailer, so Dependabot stays attributed, and `tag-pin.yml`
-tags the squash commit.
+`Co-authored-by` trailer, so Dependabot stays attributed. In
+`atdr/contrail-gh`, `tag-pin.yml` then tags `main` with the new version if the
+bump is minor or major: straight after a merge made by a person, or on its next
+daily run after one made by auto-merge, which starts no workflows.
 
 Once anything is pushed to that branch, never comment `@dependabot rebase` or
 `@dependabot recreate` on the pull request: Dependabot rebuilds the branch from
