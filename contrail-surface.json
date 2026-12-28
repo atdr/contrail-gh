@@ -9,6 +9,7 @@
     "flight_number",
     "operating_carrier_code",
     "operating_flight_number",
+    "carrier_icao_code",
     "origin",
     "destination",
     "departure_time",
