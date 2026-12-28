@@ -44,9 +44,11 @@ permissions: {}
 
 concurrency:
   # Dependabot can rebase its branch while a run is still working on the old
-  # head. The newer run is the one whose commit can land.
+  # head. The newer run is the one whose commit can land. Only Dependabot's
+  # push may cancel, though: the App's commit starts a run too, and that one
+  # would otherwise cancel the run that made the commit, before it comments.
   group: pin-bump-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.actor == 'dependabot[bot]' }}
 
 jobs:
   regenerate:
@@ -250,6 +252,7 @@ jobs:
 
       - name: Commit to Dependabot's branch
         if: steps.rewrite.outputs.changed == 'true'
+        id: commit
         # The same action sync.yml commits with: through the GraphQL API, so
         # the commit is signed. file_pattern names only what the step above
         # may touch.
@@ -263,6 +266,7 @@ jobs:
           GITHUB_TOKEN: ${{ steps.app.outputs.token }}
 
       - name: Say what the surface change needs
+        id: comment
         if: needs.regenerate.outputs.comment != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -280,3 +284,33 @@ jobs:
           else
             gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md"
           fi
+
+      # Runs after a failed step too, so it reports each outcome rather than
+      # assuming the steps above worked.
+      - name: Summarise the run
+        if: ${{ !cancelled() }}
+        env:
+          PIN: ${{ steps.rewrite.outputs.pin }}
+          CHANGED: ${{ steps.rewrite.outputs.changed }}
+          COMMITTED: ${{ steps.commit.outcome }}
+          SURFACE_CHANGED: ${{ needs.regenerate.outputs.comment != '' }}
+          COMMENTED: ${{ steps.comment.outcome }}
+        run: |
+          {
+            echo "### contrails ${PIN:-(pin not read)}"
+            echo
+            if [ "$COMMITTED" = success ]; then
+              echo "- **Quoted pins and CSV header:** committed to Dependabot's branch."
+            elif [ "$CHANGED" = false ]; then
+              echo "- **Quoted pins and CSV header:** already match, nothing to commit."
+            else
+              echo "- **Quoted pins and CSV header:** not committed. See the failed step."
+            fi
+            if [ "$SURFACE_CHANGED" != true ]; then
+              echo "- **Public surface:** unchanged."
+            elif [ "$COMMENTED" = success ]; then
+              echo "- **Public surface:** changed, so this bump needs a person. The comment on the pull request says what to do."
+            else
+              echo "- **Public surface:** changed, so this bump needs a person, but the comment was not posted. The \`surface\` check shows the diff."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
