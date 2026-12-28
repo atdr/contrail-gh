@@ -1,4 +1,4 @@
-# Tags a merge commit vX.Y.Z whenever requirements.txt's pin moves to a new
+# Tags main vX.Y.Z whenever requirements.txt's pin moves to a new
 # minor or major version — never for a patch-only bump. contrail's
 # release-please-config.json sets bump-minor-pre-major: true and
 # bump-patch-for-minor-pre-major: false, so while contrail is pre-1.0, a feat or
@@ -13,6 +13,13 @@
 # borrows contrail's version purely for traceability across two repos with no
 # other way to correlate history.
 #
+# The daily run is what tags a pin bump that auto-merge merged. GitHub's own bot
+# makes that merge with GITHUB_TOKEN, and a push made with GITHUB_TOKEN starts no
+# workflow, so the push trigger only sees a merge made by a person. The tag goes
+# on main's latest commit, not on the bump itself: GITHUB_TOKEN may not create a
+# release on an older commit once a workflow file has changed since. Either
+# commit pins the same version, which is all the tag promises.
+#
 # Only meaningful in the template itself: an instance pulls this file too (it's
 # template-owned, like sync.yml), but nothing here tags that instance's own
 # history — it exists to tag contrail-gh's history, not a private repo's.
@@ -23,6 +30,9 @@ on:
     branches: [main]
     paths:
       - requirements.txt
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
 
 permissions: {}
 
@@ -30,7 +40,8 @@ jobs:
   tag:
     name: tag a minor or major contrail bump
     timeout-minutes: 10
-    if: github.repository == 'atdr/contrail-gh'
+    # A run by hand can be started from any branch, and only main may be tagged.
+    if: github.repository == 'atdr/contrail-gh' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -41,7 +52,7 @@ jobs:
           # just this tree.
           fetch-depth: 0
 
-      - name: Tag the merge commit if this bump is minor or major
+      - name: Tag main if the pin moved to a new minor or major
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
