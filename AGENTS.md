@@ -265,9 +265,10 @@ checked.
 
 **`SYNC_OUTPUTS` in `sync.yml` must cover every file contrail writes.** The job
 that syncs hands the job that commits only what that list names, and
-`ghcommit-action` commits only what it names. Today: `flight_emissions.csv`, `flight_emissions.raw.jsonl`,
-`last_checked.txt`, `passport.html`, and `passport/` for the site format. A new
-output that isn't listed is silently lost on every run.
+`ghcommit-action` commits only what it names. Today: `flight_emissions.csv`,
+`flight_emissions.raw.jsonl`, `last_checked.txt`, `passport.html`, and
+`passport/` for the site format. A new output that isn't listed is silently lost
+on every run.
 
 **Third party actions are pinned to a commit.** Every `uses:` outside
 `actions/*` and `atdr/github-boilerplate` is a full 40 character SHA with the

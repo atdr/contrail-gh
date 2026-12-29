@@ -79,7 +79,6 @@ jobs:
       # The commit this sync read, which its changes are made against.
       base: ${{ steps.checkout.outputs.commit }}
       synced: ${{ steps.sync.outcome }}
-      passport_failed: ${{ steps.sync.outputs.passport_failed }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v7
@@ -114,7 +113,7 @@ jobs:
       #
       # Exit 3 means the log was saved but the page failed. That must never
       # cost this sync's data, so it is recorded rather than raised: the commit
-      # still runs, and its job's last step turns the run red afterwards. Any other
+      # still runs, and this job's last step turns the run red. Any other
       # failure is the sync's own and stops the job here, as before.
       #
       # PASSPORT_FORMAT is a repository variable, unset by default, which
@@ -227,6 +226,15 @@ jobs:
           overwrite: true
           retention-days: 3
 
+      # Here rather than in the commit job, so that "Re-run failed jobs" builds
+      # the page again. After the upload, so the log is still committed.
+      - name: Fail the run if the Passport did not build
+        if: steps.sync.outputs.passport_failed == 'true'
+        run: |
+          echo "The Passport did not build. See the Sync step's log above."
+          echo "The flight log is safe: the next job commits it."
+          exit 1
+
   commit:
     name: commit the changes
     needs: sync
@@ -305,11 +313,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # Runs when the sync failed, or the commit above did, and commits
-      # last_checked.txt and nothing else. When the marker is fresh this commits
-      # nothing. The failure that got here still turns the run red.
+      # Runs when the sync failed, and commits last_checked.txt and nothing else.
+      # When the marker is fresh this commits nothing. The sync job's failure
+      # still turns the run red. It never runs because the commit above failed:
+      # it would move the branch, and a re-run of that commit would be refused.
       - name: Commit the keepalive marker alone after a failure
-        if: ${{ failure() || needs.sync.outputs.synced != 'success' }}
+        if: needs.sync.outputs.synced != 'success'
         uses: planetscale/ghcommit-action@a6b150b81dca5dd027baa898604418eec9e11465 # v0.2.22
         with:
           commit_message: "Update the keepalive marker after a failed sync"
@@ -318,9 +327,3 @@ jobs:
           file_pattern: "last_checked.txt"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Fail the run if the Passport did not build
-        if: needs.sync.outputs.passport_failed == 'true'
-        run: |
-          echo "The sync was committed, but the Passport did not build. See the Sync step's log in the job before this one."
-          exit 1
