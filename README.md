@@ -583,8 +583,8 @@ older than 0.10.0, the first release with `--force`. Your flight log was not tou
 usually by merging the open Dependabot pull request, then run **sync** again with the box ticked.
 With the box unticked, `sync.yml` never passes `--force`, so scheduled runs are not affected.
 
-**The commit-back step failed with a 403.** `permissions: contents: write` is missing from
-the job in `sync.yml`. `GITHUB_TOKEN` has been read-only by default since February 2023.
+**The commit step failed with a 403.** `permissions: contents: write` is missing from the
+`commit` job in `sync.yml`. `GITHUB_TOKEN` has been read-only by default since February 2023.
 
 **Rows say `unparsed`.** contrail found something that looked like a flight but couldn't
 confidently read the carrier, flight number, or airports from it. Check the `raw_summary` column

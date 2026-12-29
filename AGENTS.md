@@ -71,7 +71,7 @@ departed, and the calendar feed only carries recent trips.
   or `passport/` when the repository variable `PASSPORT_FORMAT` is `site`. Set
   the format with that variable, never by editing the workflows, which a
   template update overwrites. If they stop
-  appearing in commits, check `file_pattern` in `sync.yml`. The Passport is
+  appearing in commits, check `SYNC_OUTPUTS` in `sync.yml`. The Passport is
   derived from the CSV, so unlike the log it can always be rebuilt.
 - The Passport is only rewritten when its content changes. A sync that
   leaves it alone is working as intended, not stuck.
@@ -263,9 +263,9 @@ is the one list of files that check reads, and in `atdr/contrail-gh` alone
 `contrails==X.Y.Z` where you mean the pin in general; only a real version is
 checked.
 
-**`file_pattern` in `sync.yml` must cover every file contrail writes.** The
-commit step goes through `ghcommit-action`, which commits only what that list
-names. Today: `flight_emissions.csv`, `flight_emissions.raw.jsonl`,
+**`SYNC_OUTPUTS` in `sync.yml` must cover every file contrail writes.** The job
+that syncs hands the job that commits only what that list names, and
+`ghcommit-action` commits only what it names. Today: `flight_emissions.csv`, `flight_emissions.raw.jsonl`,
 `last_checked.txt`, `passport.html`, and `passport/` for the site format. A new
 output that isn't listed is silently lost on every run.
 
@@ -285,16 +285,20 @@ It says nothing either way about private ones, which is what a repo created from
 `atdr/contrail-gh` must be, so the marker stays as a cheap guard: a quiet stretch
 of travel reaches 60 days easily with no new flights to commit. `sync.yml`
 rewrites it only once the date it holds is more than 30 days old, so a sync with
-nothing new commits nothing. The step still runs when the sync fails, and a
-second commit step then commits the marker alone, so a sync that fails every day
+nothing new commits nothing. The step still runs when the sync fails, and the
+commit job then commits the marker alone, so a sync that fails every day
 keeps its schedule. Don't remove it, and don't go back to writing it on every
-run. In `atdr/contrail-gh`, `check-template.yml` fails the build if either step
-is lost.
+run. In `atdr/contrail-gh`, `check-template.yml` fails the build if any part
+of that is lost.
 
-**`permissions: contents: write` is required** on the job in `sync.yml`.
-`GITHUB_TOKEN` has been read-only by default since February 2023; without it the
-commit-back step 403s. Keep it on the job: the workflow's own `permissions` stay
-`{}`, so a job added later gets no write access by accident.
+**`sync.yml` is two jobs, and only `commit` can write.** `sync` installs and runs
+contrail with a read-only token, because an install runs whatever contrail and
+its dependencies ship. `commit` holds `permissions: contents: write`, which it
+needs or its commit 403s, so it must never install anything or run a file the
+first job hands it. The workflow's own `permissions` stay `{}`, so a job added
+later gets no write access by accident. `commit` checks out the commit `sync`
+read, not the branch tip, so GitHub refuses the commit if the branch has moved:
+a late re-run can't put an old log over a newer one.
 
 **Every workflow is named after its own file**, and the description goes on the
 job. GitHub labels a check `<workflow name> / <job name>` and never shows the
