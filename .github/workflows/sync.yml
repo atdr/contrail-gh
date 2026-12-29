@@ -79,7 +79,8 @@ jobs:
       # The commit this sync read, which its changes are made against.
       base: ${{ steps.checkout.outputs.commit }}
       synced: ${{ steps.sync.outcome }}
-      artifact: ${{ steps.upload.outputs.artifact-id }}
+      # The name it was uploaded under, or nothing when the upload failed.
+      artifact: ${{ steps.upload.outcome == 'success' && format('sync-outputs-{0}', github.run_attempt) || '' }}
     steps:
       - uses: actions/checkout@v7
         id: checkout
@@ -213,17 +214,18 @@ jobs:
 
       # Kept for a few days so that "Re-run failed jobs" can commit a sync whose
       # commit failed, without pricing it again. It holds what the repo itself
-      # does, and only people who can read the repo can download it.
+      # does, and only people who can read the repo can download it. Each attempt
+      # keeps its own, so a re-run that fails can't replace a log not yet
+      # committed.
       - name: Hand them to the commit job
         id: upload
         if: ${{ !cancelled() && steps.collect.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
-          name: sync-outputs
+          name: sync-outputs-${{ github.run_attempt }}
           path: ${{ runner.temp }}/outputs/
           include-hidden-files: true
           if-no-files-found: error
-          overwrite: true
           retention-days: 3
 
       # Here rather than in the commit job, so that "Re-run failed jobs" builds
@@ -264,7 +266,7 @@ jobs:
       # SYNC_OUTPUTS.
       - uses: actions/download-artifact@v8
         with:
-          name: sync-outputs
+          name: ${{ needs.sync.outputs.artifact }}
           path: ${{ runner.temp }}/outputs
 
       # passport/ is replaced whole, so an asset contrail stopped shipping is
