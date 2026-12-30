@@ -33,8 +33,14 @@ on:
         type: boolean
         default: false
 
-# Nothing by default. The job below asks for the one permission it needs.
+# Nothing by default. Each job below asks for the one permission it needs.
 permissions: {}
+
+# Every file a sync may change. The first job hands these to the second, which
+# commits them and nothing else, so a new output missing from this list is lost
+# on every run. passport/ is the site format's folder.
+env:
+  SYNC_OUTPUTS: flight_emissions.csv last_checked.txt flight_emissions.raw.jsonl passport.html passport/
 
 # One sync at a time, and never cancel one that is running. Two syncs read the
 # same log, both price, both append to the raw log in their own checkout, and
@@ -47,6 +53,10 @@ concurrency:
   group: sync
   cancel-in-progress: false
 
+# Two jobs, because one of them runs code this repo doesn't hold: installing
+# contrail runs whatever it and its dependencies ship. That job can only read.
+# The one that can write to the repo installs nothing and runs nothing the first
+# job hands it.
 jobs:
   sync:
     name: sync flight emissions
@@ -64,9 +74,13 @@ jobs:
     if: github.repository != 'atdr/contrail-gh'
     runs-on: ubuntu-latest
     permissions:
-      # Required. GITHUB_TOKEN has been read-only by default since February
-      # 2023, and without this the commit-back step fails with a 403.
-      contents: write
+      contents: read
+    outputs:
+      # The commit this sync read, which its changes are made against.
+      base: ${{ steps.checkout.outputs.commit }}
+      synced: ${{ steps.sync.outcome }}
+      # The name it was uploaded under, or nothing when the upload failed.
+      artifact: ${{ steps.upload.outcome == 'success' && format('sync-outputs-{0}', github.run_attempt) || '' }}
     steps:
       - uses: actions/checkout@v7
         id: checkout
@@ -77,6 +91,7 @@ jobs:
           # the old log, price the same flights again, and commit against a stale
           # tree. Naming the ref makes it fetch the branch tip once it starts.
           ref: ${{ github.ref }}
+          persist-credentials: false
 
       - uses: actions/setup-python@v7
         with:
@@ -99,7 +114,7 @@ jobs:
       #
       # Exit 3 means the log was saved but the page failed. That must never
       # cost this sync's data, so it is recorded rather than raised: the commit
-      # still runs, and the last step turns the run red afterwards. Any other
+      # still runs, and this job's last step turns the run red. Any other
       # failure is the sync's own and stops the job here, as before.
       #
       # PASSPORT_FORMAT is a repository variable, unset by default, which
@@ -157,8 +172,8 @@ jobs:
       #
       # It runs even when an earlier step failed, because a sync that fails
       # every day is exactly the quiet repo the rule would switch off, and the
-      # schedule has to survive to run the fix. The step after the commit
-      # commits the marker alone in that case. Only a cancelled run, which
+      # schedule has to survive to run the fix. The commit job commits the
+      # marker alone in that case. Only a cancelled run, which
       # includes one that hit the timeout, skips it.
       - name: Keepalive marker
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
@@ -178,6 +193,94 @@ jobs:
             echo "Left last_checked.txt alone: ${stamp} is ${MAX_AGE_DAYS} days old or less."
           fi
 
+      # A failed sync can leave its outputs half done: contrail appends TIM's
+      # answers to the raw log while it prices and saves the CSV only at the end,
+      # so the two can disagree. Only the marker is handed over then.
+      - name: Collect the files to commit
+        id: collect
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        env:
+          SYNCED: ${{ steps.sync.outcome }}
+        run: |
+          if [ "$SYNCED" != success ]; then
+            SYNC_OUTPUTS=last_checked.txt
+          fi
+          mkdir "$RUNNER_TEMP/outputs"
+          for path in $SYNC_OUTPUTS; do
+            if [ -e "$path" ]; then
+              cp -R "${path%/}" "$RUNNER_TEMP/outputs/"
+            fi
+          done
+
+      # Kept for a few days so that "Re-run failed jobs" can commit a sync whose
+      # commit failed, without pricing it again. It holds what the repo itself
+      # does, and only people who can read the repo can download it. Each attempt
+      # keeps its own, so a re-run that fails can't replace a log not yet
+      # committed.
+      - name: Hand them to the commit job
+        id: upload
+        if: ${{ !cancelled() && steps.collect.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sync-outputs-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/outputs/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+      # Here rather than in the commit job, so that "Re-run failed jobs" builds
+      # the page again. After the upload, so the log is still committed.
+      - name: Fail the run if the Passport did not build
+        if: steps.sync.outputs.passport_failed == 'true'
+        run: |
+          echo "The Passport did not build. See the Sync step's log above."
+          echo "The flight log is safe: the next job commits it."
+          exit 1
+
+  commit:
+    name: commit the changes
+    needs: sync
+    timeout-minutes: 10
+    # A failed sync still commits its keepalive marker, so this runs whenever
+    # there is something to commit. A cancelled run commits nothing.
+    if: >-
+      !cancelled() &&
+      github.repository != 'atdr/contrail-gh' &&
+      needs.sync.outputs.artifact != ''
+    runs-on: ubuntu-latest
+    permissions:
+      # Required. GITHUB_TOKEN has been read-only by default since February
+      # 2023, and without this the commit step fails with a 403.
+      contents: write
+    steps:
+      # The commit the sync read, not the branch tip: ghcommit-action commits on
+      # top of whatever is checked out, and GitHub refuses if the branch has
+      # moved since. Otherwise a late re-run of this job would put an old log
+      # over a newer one.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.sync.outputs.base }}
+          persist-credentials: false
+
+      # Outside the checkout, so nothing in it can land on a file that isn't in
+      # SYNC_OUTPUTS.
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.sync.outputs.artifact }}
+          path: ${{ runner.temp }}/outputs
+
+      # passport/ is replaced whole, so an asset contrail stopped shipping is
+      # deleted. A file the sync didn't hand over is left as it is.
+      - name: Put them in place
+        run: |
+          for path in $SYNC_OUTPUTS; do
+            path=${path%/}
+            if [ -e "$RUNNER_TEMP/outputs/$path" ]; then
+              rm -rf "${path:?}"
+              cp -R "$RUNNER_TEMP/outputs/$path" "$path"
+            fi
+          done
+
       # git status reports a new untracked folder as one entry, passport/,
       # and ghcommit-action would hand that to the API as if it were a file.
       # Listing untracked files one by one makes a site's first commit carry
@@ -187,6 +290,7 @@ jobs:
         run: git config status.showUntrackedFiles all
 
       - name: Commit changes
+        if: needs.sync.outputs.synced == 'success'
         # ghcommit-action goes through the same GraphQL API GitHub's own UI
         # uses to commit, so the result is signed and shows as Verified — a
         # plain `git commit` here never could, no matter what identity it
@@ -207,19 +311,16 @@ jobs:
           commit_message: "Sync flight emissions"
           repo: ${{ github.repository }}
           branch: ${{ github.ref_name }}
-          file_pattern: "flight_emissions.csv last_checked.txt flight_emissions.raw.jsonl passport.html passport/"
+          file_pattern: ${{ env.SYNC_OUTPUTS }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # Runs only when a step above failed, the Sync step usually, and commits
-      # last_checked.txt and nothing else. A failed sync can leave its outputs
-      # half done: contrail appends TIM's answers to the raw log while it
-      # prices and saves the CSV only at the end, so the two can disagree, and
-      # the step above is skipped on failure for that reason. The marker alone
-      # is safe to commit, and when it is fresh this commits nothing. The
-      # failure that got here still turns the run red.
+      # Runs when the sync failed, and commits last_checked.txt and nothing else.
+      # When the marker is fresh this commits nothing. The sync job's failure
+      # still turns the run red. It never runs because the commit above failed:
+      # it would move the branch, and a re-run of that commit would be refused.
       - name: Commit the keepalive marker alone after a failure
-        if: ${{ failure() && steps.checkout.outcome == 'success' }}
+        if: needs.sync.outputs.synced != 'success'
         uses: planetscale/ghcommit-action@a6b150b81dca5dd027baa898604418eec9e11465 # v0.2.22
         with:
           commit_message: "Update the keepalive marker after a failed sync"
@@ -228,9 +329,3 @@ jobs:
           file_pattern: "last_checked.txt"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Fail the run if the Passport did not build
-        if: steps.sync.outputs.passport_failed == 'true'
-        run: |
-          echo "The sync was committed, but the Passport did not build. See the Sync step's log above."
-          exit 1
